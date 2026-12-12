@@ -1,0 +1,284 @@
+openapi:
+  routers:
+    project:
+      prefix: /projects
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List projects
+        add:
+          path: /
+          methods: [POST]
+          status_code: 200
+          summary: Add project
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show project
+    activity:
+      prefix: /projects/<project_id>/activities
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List activities
+    source:
+      prefix: /projects/<project_id>/sources
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List sources
+        add:
+          path: /
+          methods: [POST]
+          status_code: 200
+          summary: Add source
+        update:
+          path: /<id>
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Update source
+        attach:
+          path: /<id>/attach
+          methods: [POST]
+          status_code: 200
+          summary: Attach source document
+        download:
+          path: /<id>/download
+          methods: [POST]
+          status_code: 200
+          summary: Download source document
+        copy:
+          path: /<id>/copy
+          methods: [POST]
+          status_code: 200
+          summary: Copy source to another project
+        move:
+          path: /<id>/move
+          methods: [POST]
+          status_code: 200
+          summary: Move source to another project
+    citation:
+      prefix: /projects/<project_id>/citations
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List citations
+        add:
+          path: /
+          methods: [POST]
+          status_code: 200
+          summary: Add citation
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show citation
+        update:
+          path: /<id>
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Update citation
+        render:
+          path: /<id>/render
+          methods: [POST]
+          status_code: 200
+          summary: Render citation
+        copy:
+          path: /<id>/copy
+          methods: [POST]
+          status_code: 200
+          summary: Copy citation to another project
+        move:
+          path: /<id>/move
+          methods: [POST]
+          status_code: 200
+          summary: Move citation to another project
+    theme:
+      prefix: /projects/<project_id>/themes
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List themes
+        add:
+          path: /
+          methods: [POST]
+          status_code: 200
+          summary: Add theme
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show theme
+        update:
+          path: /<id>
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Update theme
+        link:
+          path: /link
+          methods: [POST]
+          status_code: 200
+          summary: Link citation to theme
+        synthesize:
+          path: /<id>/synthesize
+          methods: [POST]
+          status_code: 200
+          summary: Resynthesize theme
+        retire:
+          path: /retire
+          methods: [POST]
+          status_code: 200
+          summary: Retire linkage
+        reinstate:
+          path: /reinstate
+          methods: [POST]
+          status_code: 200
+          summary: Reinstate linkage
+        weight:
+          path: /weight
+          methods: [POST]
+          status_code: 200
+          summary: Set linkage relevancy weight
+        clear_weight:
+          path: /clear-weight
+          methods: [POST]
+          status_code: 200
+          summary: Clear linkage relevancy weight
+    abstract:
+      prefix: /projects/<project_id>/abstracts
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List abstracts
+        add:
+          path: /
+          methods: [POST]
+          status_code: 200
+          summary: Add abstract
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show abstract
+        update:
+          path: /<id>
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Update abstract
+        link:
+          path: /<id>/link
+          methods: [POST]
+          status_code: 200
+          summary: Link theme to abstract
+        synthesize:
+          path: /<id>/synthesize
+          methods: [POST]
+          status_code: 200
+          summary: Synthesize abstract
+    outline:
+      prefix: /projects/<project_id>/outlines
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List outlines
+        assemble:
+          path: /assemble
+          methods: [POST]
+          status_code: 200
+          summary: Assemble outline
+        add:
+          path: /<id>/slots
+          methods: [POST]
+          status_code: 200
+          summary: Add outline slot
+        add-theme:
+          path: /<id>/slots/add-theme
+          methods: [POST]
+          status_code: 200
+          summary: Add theme to outline slot
+        remove-theme:
+          path: /<id>/slots/remove-theme
+          methods: [POST]
+          status_code: 200
+          summary: Remove theme from outline slot
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show outline
+    paper:
+      prefix: /projects/<project_id>/papers
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List papers
+        open:
+          path: /open
+          methods: [POST]
+          status_code: 200
+          summary: Open paper from outline
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show paper
+        section:
+          path: /<id>/section
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Update paper section
+        abstract:
+          path: /<id>/abstract
+          methods: [PUT, PATCH]
+          status_code: 200
+          summary: Set paper abstract
+        cite:
+          path: /<id>/cite
+          methods: [POST]
+          status_code: 200
+          summary: Add paper citation
+  errors:
+    PROJECT_NOT_FOUND: 404
+    PROJECT_ALREADY_EXISTS: 409
+    SOURCE_NOT_FOUND: 404
+    SOURCE_AUTHOR_REQUIRED: 422
+    SOURCE_DOCUMENT_NOT_FOUND: 404
+    CITATION_NOT_FOUND: 404
+    INVALID_LOCATOR: 422
+    THEME_NOT_FOUND: 404
+    LINKAGE_NOT_FOUND: 404
+    RELEVANCY_WEIGHT_OUT_OF_RANGE: 422
+    ABSTRACT_NOT_FOUND: 404
+    OUTLINE_NOT_FOUND: 404
+    OUTLINE_SLOT_NOT_FOUND: 404
+    PAPER_NOT_FOUND: 404
+    PAPER_SECTION_NOT_FOUND: 404
+    CITATION_STYLE_NOT_FOUND: 404
+    TRANSFER_SAME_PROJECT: 422
+    SOURCE_ALREADY_EXISTS: 409
+    CITATION_ALREADY_EXISTS: 409
+    SOURCE_IDENTITY_CONFLICT: 409
+    SOURCE_HAS_CITATIONS: 409
+    CITATION_LINK_ORIGIN_NOT_FOUND: 404
+    INVALID_CITATION_TYPE: 422
+    INVALID_CITATION_LINK_POINTER: 422
+    CITATION_LINK_IMMUTABLE: 422
+    OPENAPI_ROUTE_NOT_FOUND: 404
+    COMMAND_PARAMETER_REQUIRED: 422

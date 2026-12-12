@@ -1,0 +1,43 @@
+sessions:
+  lit_review_flask_api:
+    name: Literature Review Flask API
+    description: HTTP surface for the sourced, thematically-synthesized literature review knowledge base
+    constants:
+      cors_origins: "*"
+      cors_methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+      cors_allow_headers: "Content-Type,Authorization"
+    services:
+      logging_service:
+        module_path: tiferet.repos.logging
+        class_name: LoggingConfigRepository
+        params:
+          logging_config: flask_api/assets/app.yml
+      di_service:
+        module_path: tiferet.repos.di
+        class_name: DIConfigRepository
+        params:
+          di_config: app/assets/di.yml
+      error_service:
+        module_path: tiferet.repos.error
+        class_name: ErrorConfigRepository
+        params:
+          error_config: app/assets/error.yml
+      feature_service:
+        module_path: tiferet.repos.feature
+        class_name: FeatureConfigRepository
+        params:
+          feature_config: app/assets/feature.yml
+      openapi_service:
+        module_path: tiferet_openapi.repos.openapi
+        class_name: OpenApiYamlRepository
+        params:
+          openapi_yaml_file: flask_api/assets/openapi.yml
+      get_routers_evt:
+        module_path: tiferet_openapi.events.openapi
+        class_name: GetRouters
+      get_route_evt:
+        module_path: tiferet_openapi.events.openapi
+        class_name: GetRoute
+      get_status_code_evt:
+        module_path: tiferet_openapi.events.openapi
+        class_name: GetStatusCode

@@ -1,0 +1,26 @@
+# Used when building the Flask API image from the repository root:
+#   docker build -f flask_api/Dockerfile -t tiferet-lit-review-flask-api .
+
+.git
+.venv
+venv
+__pycache__
+*.py[cod]
+*$py.class
+*.egg-info
+.eggs
+dist
+build
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+*.h5
+*.hdf5
+.lit_review
+docs/_build
+.agents
+*.md
+!flask_api/README.md
+!README.md
