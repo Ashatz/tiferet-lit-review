@@ -3,17 +3,8 @@
 # *** exports
 
 # ** app
-from .citations import CitationDetailView, CitationsView
-from .dashboard import DashboardView
-from .sources import SourceDetailView, SourcesView
-from .themes import ThemeDetailView, ThemesView
+from .workspace import WorkspaceView
 
 __all__ = [
-    'DashboardView',
-    'ThemesView',
-    'ThemeDetailView',
-    'CitationsView',
-    'CitationDetailView',
-    'SourcesView',
-    'SourceDetailView',
+    'WorkspaceView',
 ]
