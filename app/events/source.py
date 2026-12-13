@@ -4,7 +4,7 @@
 
 # ** core
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 # ** app
 from tiferet import DomainEvent
@@ -30,8 +30,75 @@ SOURCE_NOT_FOUND_ID = 'SOURCE_NOT_FOUND'
 # ** constant: source_author_required_id
 SOURCE_AUTHOR_REQUIRED_ID = 'SOURCE_AUTHOR_REQUIRED'
 
+# ** constant: invalid_source_authors_id
+INVALID_SOURCE_AUTHORS_ID = 'INVALID_SOURCE_AUTHORS'
+
 # ** constant: source_document_not_found_id
 SOURCE_DOCUMENT_NOT_FOUND_ID = 'SOURCE_DOCUMENT_NOT_FOUND'
+
+# *** functions
+
+# ** function: normalize_authors
+def normalize_authors(event: DomainEvent, authors: Any) -> List[str]:
+    '''
+    Normalize source authors to display-name strings.
+
+    Accepts a list of strings (shorthand) or objects/dicts with
+    ``display_name`` (API response shape, extensible for future fields).
+
+    :param event: The calling event, used to raise structured errors.
+    :type event: DomainEvent
+    :param authors: The raw authors value from the request or CLI.
+    :type authors: Any
+    :return: Display-name strings ready for ``add_author``.
+    :rtype: List[str]
+    '''
+
+    # Authors must be a list; anything else is a client validation error.
+    if not isinstance(authors, list):
+        event.raise_error(
+            INVALID_SOURCE_AUTHORS_ID,
+            message=(
+                'authors must be a list of strings or objects with '
+                'display_name.'
+            ),
+        )
+
+    # Map each entry onto a display-name string.
+    normalized: List[str] = []
+    for index, item in enumerate(authors):
+        if isinstance(item, str):
+            normalized.append(item)
+            continue
+        if isinstance(item, dict):
+            display_name = item.get('display_name')
+            if isinstance(display_name, str):
+                normalized.append(display_name)
+                continue
+            event.raise_error(
+                INVALID_SOURCE_AUTHORS_ID,
+                message=(
+                    'authors[{index}] object requires a string display_name.'.format(
+                        index=index,
+                    )
+                ),
+                index=index,
+            )
+        display_name = getattr(item, 'display_name', None)
+        if isinstance(display_name, str):
+            normalized.append(display_name)
+            continue
+        event.raise_error(
+            INVALID_SOURCE_AUTHORS_ID,
+            message=(
+                'authors[{index}] must be a string or an object with '
+                'display_name.'.format(index=index)
+            ),
+            index=index,
+        )
+
+    # Return the normalized display-name list.
+    return normalized
 
 # *** events
 
@@ -86,7 +153,7 @@ class AddSource(SourceEvent):
     @DomainEvent.parameters_required(['source_medium', 'authors', 'year', 'title'])
     def execute(self,
             source_medium: str,
-            authors: List[str],
+            authors: Any,
             year: int,
             title: str,
             container_title: Optional[str] = None,
@@ -101,8 +168,9 @@ class AddSource(SourceEvent):
 
         :param source_medium: The source medium (e.g. "pdf", "book").
         :type source_medium: str
-        :param authors: The source authors.
-        :type authors: List[str]
+        :param authors: Author display names as strings and/or objects with
+            ``display_name``.
+        :type authors: Any
         :param year: The source publication year.
         :type year: int
         :param title: The source title.
@@ -122,6 +190,9 @@ class AddSource(SourceEvent):
         :return: The created source aggregate.
         :rtype: SourceAggregate
         '''
+
+        # Normalize string/object author forms before validation and persistence.
+        authors = normalize_authors(self, authors)
 
         # A source must carry at least one copied author name.
         self.verify(
@@ -244,7 +315,7 @@ class UpdateSource(SourceEvent):
     @DomainEvent.parameters_required(['id'])
     def execute(self,
             id: str,
-            authors: Optional[List[str]] = None,
+            authors: Optional[Any] = None,
             year: Optional[int] = None,
             title: Optional[str] = None,
             container_title: Optional[str] = None,
@@ -262,8 +333,9 @@ class UpdateSource(SourceEvent):
 
         :param id: The source identifier.
         :type id: str
-        :param authors: The updated author list, if provided.
-        :type authors: Optional[List[str]]
+        :param authors: Updated authors as strings and/or objects with
+            ``display_name``, if provided.
+        :type authors: Optional[Any]
         :param year: The updated publication year, if provided.
         :type year: Optional[int]
         :param title: The updated title, if provided.
@@ -298,6 +370,10 @@ class UpdateSource(SourceEvent):
             message=f'Source not found: {id}.',
             id=id,
         )
+
+        # Normalize string/object author forms when an update supplies authors.
+        if authors is not None:
+            authors = normalize_authors(self, authors)
 
         # An author-list update must still leave at least one copied name.
         if authors is not None:

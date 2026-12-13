@@ -19,6 +19,11 @@ errors:
     message:
       - lang: en_US
         text: "A source requires at least one author."
+  INVALID_SOURCE_AUTHORS:
+    name: Invalid Source Authors
+    message:
+      - lang: en_US
+        text: "authors must be a list of strings or objects with display_name."
   SOURCE_DOCUMENT_NOT_FOUND:
     name: Source Document Not Found
     message:

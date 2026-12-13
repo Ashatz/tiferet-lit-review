@@ -67,11 +67,22 @@ openapi:
           methods: [POST]
           status_code: 200
           summary: Add source
+          description: >
+            Create a source. authors accepts either a list of display-name
+            strings (e.g. ["Wiener, N."]) or a list of objects with
+            display_name (e.g. [{"display_name": "Wiener, N."}]), matching
+            the response shape. Responses always return authors as objects.
+          request_model: flask_api.request_models.AddSourceRequest
         update:
           path: /<id>
           methods: [PUT, PATCH]
           status_code: 200
           summary: Update source
+          description: >
+            Update mutable bibliographic fields. When authors is supplied,
+            the same string or object forms as create are accepted and
+            normalized; responses always return authors as objects.
+          request_model: flask_api.request_models.UpdateSourceRequest
         attach:
           path: /<id>/attach
           methods: [POST]
@@ -305,6 +316,7 @@ openapi:
     PROJECT_ALREADY_EXISTS: 409
     SOURCE_NOT_FOUND: 404
     SOURCE_AUTHOR_REQUIRED: 422
+    INVALID_SOURCE_AUTHORS: 422
     SOURCE_DOCUMENT_NOT_FOUND: 404
     CITATION_NOT_FOUND: 404
     INVALID_LOCATOR: 422

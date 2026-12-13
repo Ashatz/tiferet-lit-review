@@ -23,6 +23,8 @@ from app.domain.source import (
 )
 
 from app.events.source import (
+    INVALID_SOURCE_AUTHORS_ID,
+    SOURCE_AUTHOR_REQUIRED_ID,
     SOURCE_DOCUMENT_NOT_FOUND_ID,
     SOURCE_NOT_FOUND_ID,
     AddSource,
@@ -852,3 +854,189 @@ def test_attach_feature_supplied_name_reaches_event_unchanged():
     # The raw name value reaches the event unchanged via the request merge.
     _, call_kwargs = mock_event.execute.call_args
     assert call_kwargs['name'] == CUSTOM_DOCUMENT_NAME
+
+# ** test: test_add_source_accepts_author_display_name_objects
+def test_add_source_accepts_author_display_name_objects():
+    '''
+    AddSource accepts authors as objects with display_name (API response shape).
+    '''
+
+    # Mock persistence while exercising object-form author input.
+    source_service = mock.Mock(spec=SourceService)
+
+    # Create with the same authors shape GET returns.
+    result = DomainEvent.handle(
+        AddSource,
+        dependencies={
+            'source_service': source_service,
+            'activity_service': mock.Mock(spec=ActivityService),
+        },
+        source_medium='book',
+        authors=[{'display_name': 'Wiener, N.'}],
+        year=1964,
+        title='God and Golem, Inc.',
+    )
+
+    # Output authors remain SourceAuthor value objects with display_name.
+    assert [author.display_name for author in result.authors] == ['Wiener, N.']
+    source_service.save.assert_called_once_with(result)
+
+# ** test: test_add_source_accepts_mixed_author_string_and_object_forms
+def test_add_source_accepts_mixed_author_string_and_object_forms():
+    '''
+    AddSource normalizes a mixed list of author strings and display_name objects.
+    '''
+
+    # Mock persistence while exercising mixed author forms.
+    source_service = mock.Mock(spec=SourceService)
+
+    # Mix shorthand strings with response-shaped objects.
+    result = DomainEvent.handle(
+        AddSource,
+        dependencies={
+            'source_service': source_service,
+            'activity_service': mock.Mock(spec=ActivityService),
+        },
+        source_medium='pdf',
+        authors=['Lattner, C.', {'display_name': 'Amini, M.'}],
+        year=2020,
+        title='MLIR: A Compiler Infrastructure',
+    )
+
+    # Both forms become the same ordered display-name list.
+    assert [author.display_name for author in result.authors] == [
+        'Lattner, C.',
+        'Amini, M.',
+    ]
+
+# ** test: test_add_source_rejects_malformed_authors
+@pytest.mark.parametrize(
+    'authors',
+    [
+        'Wiener, N.',
+        [{'name': 'Wiener, N.'}],
+        [{'display_name': 1964}],
+        [42],
+    ],
+)
+def test_add_source_rejects_malformed_authors(authors):
+    '''
+    Malformed authors raise INVALID_SOURCE_AUTHORS instead of a validation crash.
+
+    :param authors: A malformed authors payload.
+    :type authors: object
+    '''
+
+    # Mock persistence; malformed authors must fail before save.
+    source_service = mock.Mock(spec=SourceService)
+
+    # Reject shapes that are neither strings nor display_name objects.
+    with pytest.raises(TiferetError) as exc_info:
+        DomainEvent.handle(
+            AddSource,
+            dependencies={
+                'source_service': source_service,
+                'activity_service': mock.Mock(spec=ActivityService),
+            },
+            source_medium='book',
+            authors=authors,
+            year=1964,
+            title='God and Golem, Inc.',
+        )
+
+    # The structured validation error is raised; nothing is persisted.
+    assert exc_info.value.error_code == INVALID_SOURCE_AUTHORS_ID
+    source_service.save.assert_not_called()
+
+# ** test: test_update_source_accepts_author_display_name_objects
+def test_update_source_accepts_author_display_name_objects():
+    '''
+    UpdateSource accepts authors as display_name objects and replaces the list.
+    '''
+
+    # Build a source whose authors an update will replace.
+    source = SourceAggregate(
+        id=SOURCE_ID,
+        medium='book',
+        year=1964,
+        title='God and Golem, Inc.',
+    )
+    source.add_author('Example, A.')
+    source_service = mock.Mock(spec=SourceService)
+    source_service.get.return_value = source
+
+    # PATCH with the GET response authors shape.
+    DomainEvent.handle(
+        UpdateSource,
+        dependencies={
+            'source_service': source_service,
+            'activity_service': mock.Mock(spec=ActivityService),
+        },
+        id=SOURCE_ID,
+        authors=[{'display_name': 'Wiener, N.'}],
+    )
+
+    # The replacement list is stored as SourceAuthor value objects.
+    assert [author.display_name for author in source.authors] == ['Wiener, N.']
+    source_service.save.assert_called_once_with(source)
+
+# ** test: test_update_source_rejects_malformed_authors
+def test_update_source_rejects_malformed_authors():
+    '''
+    UpdateSource rejects malformed authors with INVALID_SOURCE_AUTHORS.
+    '''
+
+    # Build a source that remains unchanged when authors are invalid.
+    source = SourceAggregate(
+        id=SOURCE_ID,
+        medium='book',
+        year=1964,
+        title='God and Golem, Inc.',
+    )
+    source.add_author('Wiener, N.')
+    source_service = mock.Mock(spec=SourceService)
+    source_service.get.return_value = source
+
+    # Reject an authors list that cannot be normalized.
+    with pytest.raises(TiferetError) as exc_info:
+        DomainEvent.handle(
+            UpdateSource,
+            dependencies={
+                'source_service': source_service,
+                'activity_service': mock.Mock(spec=ActivityService),
+            },
+            id=SOURCE_ID,
+            authors=[{'name': 'Wiener, N.'}],
+        )
+
+    # Structured 4xx-mapped error; existing authors stay intact.
+    assert exc_info.value.error_code == INVALID_SOURCE_AUTHORS_ID
+    assert [author.display_name for author in source.authors] == ['Wiener, N.']
+    source_service.save.assert_not_called()
+
+# ** test: test_add_source_empty_authors_still_requires_author
+def test_add_source_empty_authors_still_requires_author():
+    '''
+    An empty authors list remains SOURCE_AUTHOR_REQUIRED after normalization.
+    '''
+
+    # Mock persistence; empty list is valid shape but fails the required check.
+    source_service = mock.Mock(spec=SourceService)
+
+    # Empty list is well-formed but still insufficient for a source.
+    with pytest.raises(TiferetError) as exc_info:
+        DomainEvent.handle(
+            AddSource,
+            dependencies={
+                'source_service': source_service,
+                'activity_service': mock.Mock(spec=ActivityService),
+            },
+            source_medium='book',
+            authors=[],
+            year=1964,
+            title='God and Golem, Inc.',
+        )
+
+    # Keep the existing empty-list error distinct from malformed shape errors.
+    assert exc_info.value.error_code == SOURCE_AUTHOR_REQUIRED_ID
+    source_service.save.assert_not_called()
