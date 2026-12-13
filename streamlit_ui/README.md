@@ -56,9 +56,10 @@ Optional env (Streamlit server):
 - `STREAMLIT_SERVER_ADDRESS` (default `localhost`; use `0.0.0.0` in Docker)
 - `STREAMLIT_SERVER_PORT` (default `8501`)
 
-The scaffold shell uses in-process feature dispatch via
-`app.blueprints.build_app()` (not the Flask API on port 8888). See the UI plan
-for when an HTTP client mode would make sense.
+**Data access is in-process only:** the UI dispatches features via
+`app.blueprints.build_app()` / `ViewContext.dispatch`. It does not call the
+Flask API. An HTTP client against Flask remains a possible future option for a
+detached UI, not part of the current design.
 
 ## Smoke checks
 

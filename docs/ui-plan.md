@@ -58,11 +58,9 @@ Mockup palette: near-black / charcoal surfaces, light text, teal primary (`~#5ee
 
 ## 5. Data access decision
 
-**Default for this UI: call the app directly** — wire `app.blueprints.build_app()` and pass it into `StreamlitApp(..., app=session)` so views `dispatch` features in-process (identical path to CLI; no HTTP hop).
+**Decided: in-process only.** Wire `app.blueprints.build_app()` and pass it into `StreamlitApp(..., app=session)` so views `dispatch` features in-process (identical path to CLI; no HTTP hop). There is no Flask API dependency for the Streamlit UI for now.
 
-Use the Flask API (`http://127.0.0.1:8888`) only when the UI must run detached from the store process (remote demo, separate container). A thin HTTP client can be added later without changing ViewContext shapes.
-
-**Open question for product:** confirm in-process dispatch for local/proto, vs always-HTTP through Flask for parity with external clients.
+A future HTTP client against the Flask API (`http://127.0.0.1:8888`) remains a possible later option for a detached or remote UI; it is out of scope unless revisited.
 
 ## 6. Package shape (mirrors `flask_api`)
 
@@ -79,4 +77,4 @@ Use the Flask API (`http://127.0.0.1:8888`) only when the UI must run detached f
 3. **Citations** — list/filter (unlinked), capture passage, detail + render.
 4. **Themes** — list/filter (without synthesis), add, detail with link/synthesize.
 5. **Dashboard** — aggregate counts, needs-attention, recent activity from `activity.list`.
-6. **Polish** — workspace search, elements sidebar replacing native nav if needed, optional Flask HTTP client mode.
+6. **Polish** — workspace search, elements sidebar replacing native nav if needed. (Flask HTTP client mode only if a detached UI is revisited later.)
