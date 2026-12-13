@@ -59,11 +59,11 @@ Nav groups: **Workspace** — Dashboard, Themes, Citations; **Library** — Sour
 | --- | --- | --- |
 | `Source` | `id`, `title`, `author`, `year`, `medium`, `note`, `url?` | `Source` (mediums `book`/`pdf`/`presentation`/`web`; overview note; source URL) |
 | `Citation` | `id`, `source`, `text`, `locator`, `title?`, `context?` | `Citation` (`source_id`, `excerpt`, `locator`, `title`, `context_note`) |
-| `Theme` | `id`, `title`, `synthesis`, `tone` | `Theme` (`name`, `synthesized_description`; **no `tone`**) |
+| `Theme` | `id`, `title`, `synthesis`, `tone` | `Theme` (`name`, `synthesized_description`). **`tone` is UI-only** in `streamlit_ui` (not added to the domain). |
 | `Link` | `citation`, `theme`, `retired?` | `Linkage` (`citation_id`, `theme_id`, `retired_at`, …) |
 | `Activity` | `page`, `id`, `title`, `detail`, `date` | `ActivityEntry` (`action`, `subject_type`/`subject_id`, `occurred_at`, …) |
 
-List modes: `all` | `unlinked` | `unsynthesized` (client-derived). Modal actions: `source` | `citation` | `edit-citation` | `theme` | `synthesis` | `link` | `search`.
+List modes: `all` | `unlinked` | `unsynthesized`. Unlinked citations use citation-list query filters (`theme_count_eq=0`; also `_gt` / `_gte` / `_lt` / `_lte`). Modal actions: `source` | `citation` | `edit-citation` | `theme` | `synthesis` | `link` | `search`.
 
 ## 4. Screen inventory and feature mapping
 
@@ -71,15 +71,15 @@ In-process features only. Flask column is reference parity, not a UI dependency.
 
 | Screen / affordance | Elements (compose from catalog) | Features / events |
 | --- | --- | --- |
-| **Shell** — rail, brand, nav, sample card, breadcrumb, Search workspace | `box`, `typography`, `icon`, `button`, `card`, `text_field` | none (nav); search opens modal |
+| **Shell** — rail, brand, nav, sample card, breadcrumb, Search workspace | `box`, `typography`, `icon`, `button`, `card`, `text_field` | none (nav); search opens modal → workspace search feature (pending in app; wire shell once it lands) |
 | **Dashboard** hero + CTAs | `box`/`card`, `typography`, `button` | opens Capture / Add Source forms |
 | Summary metric cards | `card`, `icon`, `typography` | `theme.list`, `citation.list`, `source.list` (counts) |
 | Themes preview + New theme | list `box` rows | `theme.list`; form → `theme.add` |
-| Needs attention | `card`, `button`, amber `badge` | derived: unlinked citations, themes with empty synthesis + active links |
+| Needs attention | `card`, `button`, amber `badge` | Unlinked via `citation.list` + `theme_count_eq=0` (pending); themes without synthesis still derived until a theme-list filter exists |
 | Recent activity | `card` rows | `activity.list` |
-| **Themes list** — filter, All / Without synthesis, counts, rows | `text_field`, `button`, `typography`, row `box`/`icon` | `theme.list`; filter client-side; New → `theme.add` |
+| **Themes list** — filter, All / Without synthesis, counts, rows | `text_field`, `button`, `typography`, row `box`/`icon` | `theme.list`; Without synthesis still UI-derived for now; New → `theme.add` |
 | **Theme detail** — synthesis, Active/Retired evidence, Link citation, Retire/Reinstate | `card`, `typography`, `button`, passage `card`s | `theme.show`; Edit synthesis → `theme.update`; Link → `theme.link`; Retire/Reinstate → `theme.retire` / `theme.reinstate` |
-| **Citations list** — filter, All / Unlinked (+ badge), rows | same list pattern + amber badge | `citation.list` (+ linkage data for Unlinked); Capture → `citation.add` |
+| **Citations list** — filter, All / Unlinked (+ badge), rows | same list pattern + amber badge | `citation.list` with `theme_count_eq` / `_gt` / `_gte` / `_lt` / `_lte` (unlinked = `theme_count_eq=0`, pending in app); Capture → `citation.add` |
 | **Citation detail** — passage, Edit, Linked themes | `card`, `button` | `citation.show` / `citation.update`; Link → `theme.link`; theme chips → `theme.show` |
 | **Sources list** — filter, rows | list pattern | `source.list`; Add → `source.add` |
 | **Source detail** — overview note, URL, captured passages | `card`, `typography`, `button` | `source` show via list/get fields; passages via `citation.list`; Capture → `citation.add` |
@@ -88,7 +88,7 @@ In-process features only. Flask column is reference parity, not a UI dependency.
 | **Modal: Create theme** | name + optional synthesis | `theme.add` (+ initial description if supported) |
 | **Modal: Edit synthesis** | textarea | `theme.update` (manual). Design has **no** auto-resynthesize control |
 | **Modal: Link evidence** | select citation↔theme | `theme.link` |
-| **Modal: Search workspace** | `text_field` + result rows | client filter over `theme.list` + `source.list` + `citation.list` (no search feature) |
+| **Modal: Search workspace** | `text_field` + result rows | Dedicated workspace search feature (pending in app; wire shell/modal to that name when it lands) |
 
 ## 5. Component inventory → `tiferet-elements`
 
@@ -113,11 +113,14 @@ Catalog today: `box`, `typography`, `button`, `text_field`, `icon`, `card`, `for
 
 ## 7. Gaps: design vs app features
 
-**In the design, no dedicated app feature (derive in UI or later):**
+**Resolved decisions (former gaps 1–3):**
 
-1. **Workspace search** — modal over local lists; no `*.search` feature.
-2. **Unlinked / Without synthesis filters & Needs attention** — derived from lists + linkages + empty `synthesized_description`.
-3. **Theme `tone`** — Make-only color index; hash or cycle in UI (not stored).
+1. **Workspace search** — A dedicated workspace search feature is being added to the app (another worker). Shell/modal will wire to that feature name once it lands (pending in app).
+2. **Unlinked citations** — Citation list query filters: `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`, `theme_count_lte`. Unlinked view = `theme_count_eq=0`. Wire the Unlinked list / Needs-attention unlinked count to those names once they land (pending in app). “Without synthesis” for themes remains UI-derived until a theme-list filter exists.
+3. **Theme `tone`** — UI-only, kept in `streamlit_ui` (e.g. hash/cycle over the four Make wells). **Not** added to the domain.
+
+**Still open:**
+
 4. **Sample workspace / reset on reload** — prototype chrome only.
 5. **Locator display strings** (`pp. 48–50`) vs stored convention shapes (`12-14`) — need a display formatter.
 6. **Medium select labels** (`Book`/`PDF`/…) vs domain keys (`book`/`pdf`/…).
