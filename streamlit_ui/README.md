@@ -10,7 +10,8 @@ of the existing lit-review session (features, DI, errors) and dispatches through
 `LitReviewFeatureContext` the same way the CLI and Flask API do.
 
 See [docs/ui-plan.md](../docs/ui-plan.md) for page inventory, feature mapping,
-and phased build order.
+and phased build order. The plan’s design source of truth is the Figma Make
+code layer (`App.tsx` / `index.css`), not the earlier PDF/PNGs.
 
 ## Version note
 
@@ -64,12 +65,12 @@ detached UI, not part of the current design.
 ## Smoke checks
 
 ```bash
-python3 -c "from streamlit_ui.compat import relax_tiferet_streamlit_pin; relax_tiferet_streamlit_pin(); from streamlit_ui.blueprints import build_page_map, build_ui_theme; print(sorted(build_page_map())); print(build_ui_theme().base)"
+python3 -c "from streamlit_ui.compat import relax_tiferet_streamlit_pin; relax_tiferet_streamlit_pin(); from streamlit_ui.blueprints import build_page_map, build_ui_theme; from streamlit_ui import tokens; print(sorted(build_page_map())); print(build_ui_theme().primary_color, tokens.COLOR_ACCENT)"
 streamlit run streamlit_ui/lit_review_streamlit_ui.py --server.headless true --server.port 8501
 ```
 
 Open `http://127.0.0.1:8501` for the interactive shell (Dashboard / Themes /
-Citations / Sources nav + dark theme). Detail routes are registered as stubs.
+Citations / Sources nav + Make-token dark theme). Detail routes are stubs.
 
 ## Docker
 

@@ -8,6 +8,9 @@ from tiferet_elements.blueprints.core import build_frame
 from tiferet_elements.blueprints.streamlit import build_streamlit_binding
 from tiferet_streamlit import ViewComponent
 
+# ** app
+from . import tokens as t
+
 # *** constants
 
 # ** constant: page_meta
@@ -21,13 +24,23 @@ PAGE_META = {
     'source_detail': ('Library', 'Sources', 'Source'),
 }
 
-# ** constant: dark_sx
-_DARK_PANEL = {
-    'bgcolor': '#111827',
-    'border': '1px solid',
-    'borderColor': '#1f2937',
-    'borderRadius': 2,
+# ** constant: panel_sx
+_PANEL_SX = {
+    'bgcolor': t.COLOR_SURFACE,
+    'border': f'1px solid {t.COLOR_LINE}',
+    'borderRadius': t.RADIUS_LG,
     'p': 2,
+}
+
+# ** constant: primary_button_sx
+_PRIMARY_BUTTON_SX = {
+    'bgcolor': t.COLOR_ACCENT,
+    'color': t.COLOR_ON_ACCENT,
+    'textTransform': 'none',
+    'fontWeight': 700,
+    'borderRadius': t.RADIUS_MD,
+    'minHeight': t.CONTROL_MIN_HEIGHT_PX,
+    '&:hover': {'bgcolor': t.COLOR_ACCENT_HOVER},
 }
 
 # *** components
@@ -60,14 +73,18 @@ class PageHeader(ViewComponent):
             ('Workspace', page_key, page_key.title()),
         )
 
-        # Compose the header frame.
+        # Compose the header frame using Make ink / muted / accent tokens.
         children = [
             {
                 'widget_type': 'typography',
                 'props': {
                     'children': f'{section} > {crumb}',
                     'variant': 'body2',
-                    'sx': {'color': '#9ca3af', 'mb': 1},
+                    'sx': {
+                        'color': t.COLOR_MUTED,
+                        'mb': 1,
+                        'fontFamily': t.FONT_SANS,
+                    },
                 },
             },
             {
@@ -91,7 +108,12 @@ class PageHeader(ViewComponent):
                                 'props': {
                                     'children': title,
                                     'variant': 'h4',
-                                    'sx': {'color': '#f9fafb', 'fontWeight': 700},
+                                    'sx': {
+                                        'color': t.COLOR_INK,
+                                        'fontWeight': 600,
+                                        'fontFamily': t.FONT_DISPLAY,
+                                        'letterSpacing': '-0.02em',
+                                    },
                                 },
                             },
                             {
@@ -99,7 +121,10 @@ class PageHeader(ViewComponent):
                                 'props': {
                                     'children': subtitle,
                                     'variant': 'body1',
-                                    'sx': {'color': '#9ca3af'},
+                                    'sx': {
+                                        'color': t.COLOR_MUTED,
+                                        'fontFamily': t.FONT_SANS,
+                                    },
                                 },
                             },
                         ],
@@ -116,12 +141,7 @@ class PageHeader(ViewComponent):
                     'props': {
                         'children': action_label,
                         'variant': 'contained',
-                        'sx': {
-                            'bgcolor': '#5eead4',
-                            'color': '#042f2e',
-                            'textTransform': 'none',
-                            'fontWeight': 600,
-                        },
+                        'sx': _PRIMARY_BUTTON_SX,
                     },
                 }
             )
@@ -148,13 +168,13 @@ class StubBody(ViewComponent):
         :type message: str
         '''
 
-        # Mount a simple card stub.
+        # Mount a surface panel stub.
         frame = build_frame(elements=[{
             'widget_type': 'card',
             'props': {
                 'sx': {
-                    **_DARK_PANEL,
-                    'color': '#e5e7eb',
+                    **_PANEL_SX,
+                    'color': t.COLOR_INK,
                 },
             },
             'children': [
@@ -163,7 +183,10 @@ class StubBody(ViewComponent):
                     'props': {
                         'children': message,
                         'variant': 'body1',
-                        'sx': {'color': '#d1d5db'},
+                        'sx': {
+                            'color': t.COLOR_MUTED,
+                            'fontFamily': t.FONT_SANS,
+                        },
                     },
                 },
             ],
@@ -173,7 +196,7 @@ class StubBody(ViewComponent):
 
 # ** component: workspace_footer
 class WorkspaceFooter(ViewComponent):
-    '''Page footer matching the mockup caption.'''
+    '''Page footer matching the Make caption.'''
 
     # * method: render
     def render(self):
