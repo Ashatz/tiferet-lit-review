@@ -3,7 +3,8 @@
 # *** imports
 
 # ** core
-from typing import Callable, List, Optional
+from collections import defaultdict
+from typing import Callable, Dict, List, Optional, Set
 
 # ** app
 from tiferet import DomainEvent
@@ -19,6 +20,7 @@ from ..domain.citation import (
 from ..domain.source import is_valid_locator
 from ..interfaces.activity import ActivityService
 from ..interfaces.citation import CitationService
+from ..interfaces.linkage import LinkageService
 from ..interfaces.project import ProjectService
 from ..interfaces.source import SourceService
 from ..mappers.activity import ActivityAggregate
@@ -46,6 +48,9 @@ INVALID_CITATION_LINK_POINTER_ID = 'INVALID_CITATION_LINK_POINTER'
 
 # ** constant: citation_link_immutable_id
 CITATION_LINK_IMMUTABLE_ID = 'CITATION_LINK_IMMUTABLE'
+
+# ** constant: invalid_theme_count_filter_id
+INVALID_THEME_COUNT_FILTER_ID = 'INVALID_THEME_COUNT_FILTER'
 
 # *** functions
 
@@ -530,29 +535,253 @@ class ShowCitation(CitationEvent):
 # ** event: list_citations_for_source
 class ListCitationsForSource(CitationEvent):
     '''
-    List citations, optionally filtered by source, without opening origin stores.
+    List citations, optionally filtered by source and theme linkage count.
     '''
 
-    # * method: execute
-    def execute(self, source_id: Optional[str] = None, **kwargs) -> List[CitationAggregate]:
+    # * attribute: linkage_service
+    linkage_service: LinkageService
+
+    # * init
+    def __init__(self,
+            citation_service: CitationService,
+            linkage_service: LinkageService,
+        ) -> None:
         '''
-        List citations, optionally filtered by source_id.
+        Initialize the ListCitationsForSource event.
+
+        :param citation_service: The citation service dependency.
+        :type citation_service: CitationService
+        :param linkage_service: The linkage service used for theme-count filters.
+        :type linkage_service: LinkageService
+        '''
+
+        # Initialize the shared citation service dependency.
+        super().__init__(citation_service)
+
+        # Theme-count filters read active linkages without touching Theme.
+        self.linkage_service = linkage_service
+
+    # * method: execute
+    def execute(self,
+            source_id: Optional[str] = None,
+            theme_count_eq: Optional[object] = None,
+            theme_count_gt: Optional[object] = None,
+            theme_count_gte: Optional[object] = None,
+            theme_count_lt: Optional[object] = None,
+            theme_count_lte: Optional[object] = None,
+            **kwargs,
+        ) -> List[CitationAggregate]:
+        '''
+        List citations, optionally filtered by source_id and theme counts.
 
         List stays metadata-light: stored rows including type and pointer
-        excerpt, without resolving origin stores.
+        excerpt, without resolving origin stores. Theme counts are the number
+        of distinct themes with an active linkage to each citation.
 
         :param source_id: Optional source identifier to filter citations by.
         :type source_id: Optional[str]
+        :param theme_count_eq: Keep citations with exactly this active theme count.
+        :type theme_count_eq: Optional[object]
+        :param theme_count_gt: Keep citations with active theme count greater than this.
+        :type theme_count_gt: Optional[object]
+        :param theme_count_gte: Keep citations with active theme count at least this.
+        :type theme_count_gte: Optional[object]
+        :param theme_count_lt: Keep citations with active theme count less than this.
+        :type theme_count_lt: Optional[object]
+        :param theme_count_lte: Keep citations with active theme count at most this.
+        :type theme_count_lte: Optional[object]
         :param kwargs: Additional keyword arguments.
         :type kwargs: dict
         :return: The matching citations, in insertion order.
         :rtype: List[CitationAggregate]
         '''
 
+        # Parse optional theme-count predicates before touching the store.
+        filters = _parse_theme_count_filters(
+            self,
+            theme_count_eq=theme_count_eq,
+            theme_count_gt=theme_count_gt,
+            theme_count_gte=theme_count_gte,
+            theme_count_lt=theme_count_lt,
+            theme_count_lte=theme_count_lte,
+        )
+
         # Apply the optional source_id filter; omit it to list every local row.
         if source_id is not None:
-            return self.citation_service.list(source_id=source_id)
-        return self.citation_service.list()
+            citations = self.citation_service.list(source_id=source_id)
+        else:
+            citations = self.citation_service.list()
+
+        # With no theme-count filters, preserve the previous list behavior.
+        if not filters:
+            return citations
+
+        # Count distinct active themes per citation from the linkage table.
+        theme_counts = _active_theme_counts(self.linkage_service)
+        return [
+            citation for citation in citations
+            if _matches_theme_count_filters(
+                theme_counts.get(citation.id, 0),
+                filters,
+            )
+        ]
+
+
+# ** function: _parse_non_negative_int_filter
+def _parse_non_negative_int_filter(event: DomainEvent,
+        name: str,
+        value: Optional[object],
+    ) -> Optional[int]:
+    '''
+    Parse an optional non-negative integer filter value.
+
+    :param event: The calling event used to raise structured errors.
+    :type event: DomainEvent
+    :param name: The filter parameter name for error messages.
+    :type name: str
+    :param value: The raw filter value from CLI or HTTP.
+    :type value: Optional[object]
+    :return: The parsed integer, or None when the filter is absent.
+    :rtype: Optional[int]
+    '''
+
+    # Absent or blank query values leave the filter unset.
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+
+    # Bool is an int subclass; reject it before numeric coercion.
+    event.verify(
+        not isinstance(value, bool),
+        INVALID_THEME_COUNT_FILTER_ID,
+        message=(
+            f'{name} must be a non-negative integer; received {value!r}.'
+        ),
+        name=name,
+        value=value,
+    )
+
+    # Accept ints and digit strings from query params.
+    try:
+        if isinstance(value, int):
+            parsed = value
+        else:
+            parsed = int(str(value).strip())
+    except (TypeError, ValueError):
+        event.verify(
+            False,
+            INVALID_THEME_COUNT_FILTER_ID,
+            message=(
+                f'{name} must be a non-negative integer; received {value!r}.'
+            ),
+            name=name,
+            value=value,
+        )
+        return None
+
+    # Negative counts are not meaningful for theme linkage cardinality.
+    event.verify(
+        parsed >= 0,
+        INVALID_THEME_COUNT_FILTER_ID,
+        message=(
+            f'{name} must be a non-negative integer; received {value!r}.'
+        ),
+        name=name,
+        value=value,
+    )
+    return parsed
+
+
+# ** function: _parse_theme_count_filters
+def _parse_theme_count_filters(event: DomainEvent,
+        theme_count_eq: Optional[object] = None,
+        theme_count_gt: Optional[object] = None,
+        theme_count_gte: Optional[object] = None,
+        theme_count_lt: Optional[object] = None,
+        theme_count_lte: Optional[object] = None,
+    ) -> Dict[str, int]:
+    '''
+    Parse the optional theme-count filter kwargs into a name→int map.
+
+    :param event: The calling event used to raise structured errors.
+    :type event: DomainEvent
+    :param theme_count_eq: Exact active theme count filter.
+    :type theme_count_eq: Optional[object]
+    :param theme_count_gt: Greater-than active theme count filter.
+    :type theme_count_gt: Optional[object]
+    :param theme_count_gte: Greater-or-equal active theme count filter.
+    :type theme_count_gte: Optional[object]
+    :param theme_count_lt: Less-than active theme count filter.
+    :type theme_count_lt: Optional[object]
+    :param theme_count_lte: Less-or-equal active theme count filter.
+    :type theme_count_lte: Optional[object]
+    :return: Only the filters that were supplied, keyed by parameter name.
+    :rtype: Dict[str, int]
+    '''
+
+    # Parse each filter independently; invalid values raise immediately.
+    candidates = {
+        'theme_count_eq': theme_count_eq,
+        'theme_count_gt': theme_count_gt,
+        'theme_count_gte': theme_count_gte,
+        'theme_count_lt': theme_count_lt,
+        'theme_count_lte': theme_count_lte,
+    }
+    filters: Dict[str, int] = {}
+    for name, raw in candidates.items():
+        parsed = _parse_non_negative_int_filter(event, name, raw)
+        if parsed is not None:
+            filters[name] = parsed
+    return filters
+
+
+# ** function: _active_theme_counts
+def _active_theme_counts(linkage_service: LinkageService) -> Dict[str, int]:
+    '''
+    Count distinct active themes linked to each citation.
+
+    :param linkage_service: The linkage service for the current project.
+    :type linkage_service: LinkageService
+    :return: Map of citation id to active theme count.
+    :rtype: Dict[str, int]
+    '''
+
+    # Collect unique active theme ids per citation without loading Theme rows.
+    themes_by_citation: Dict[str, Set[str]] = defaultdict(set)
+    for linkage in linkage_service.list():
+        if not linkage.is_active():
+            continue
+        themes_by_citation[linkage.citation_id].add(linkage.theme_id)
+    return {
+        citation_id: len(theme_ids)
+        for citation_id, theme_ids in themes_by_citation.items()
+    }
+
+
+# ** function: _matches_theme_count_filters
+def _matches_theme_count_filters(count: int, filters: Dict[str, int]) -> bool:
+    '''
+    Whether a theme count satisfies every supplied predicate.
+
+    :param count: The citation's active theme count.
+    :type count: int
+    :param filters: Parsed theme-count predicates.
+    :type filters: Dict[str, int]
+    :return: True when every filter matches.
+    :rtype: bool
+    '''
+
+    # Combine predicates as a conjunction so ranges work.
+    if 'theme_count_eq' in filters and count != filters['theme_count_eq']:
+        return False
+    if 'theme_count_gt' in filters and not count > filters['theme_count_gt']:
+        return False
+    if 'theme_count_gte' in filters and not count >= filters['theme_count_gte']:
+        return False
+    if 'theme_count_lt' in filters and not count < filters['theme_count_lt']:
+        return False
+    if 'theme_count_lte' in filters and not count <= filters['theme_count_lte']:
+        return False
+    return True
 
 # ** event: update_citation
 class UpdateCitation(CitationEvent):

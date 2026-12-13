@@ -61,6 +61,21 @@ cli:
           - name_or_flags: ["--related-id"]
             required: false
             description: "Optional related identifier to match exactly."
+    search:
+      query:
+        name: Search Workspace
+        key: query
+        group_key: search
+        args:
+          - name_or_flags: ["project_id"]
+            description: "The project identifier of the research store."
+          - name_or_flags: ["-q", "--query"]
+            required: true
+            description: "Case-insensitive text to search across the project workspace."
+          - name_or_flags: ["--limit"]
+            type: int
+            required: false
+            description: "Optional per-kind hit cap (default 50, max 200)."
     source:
       add:
         name: Add Source
@@ -229,6 +244,26 @@ cli:
           - name_or_flags: ["-s", "--source-id"]
             required: false
             description: "Optional source identifier to filter citations by."
+          - name_or_flags: ["--theme-count-eq"]
+            type: int
+            required: false
+            description: "Keep citations linked to exactly this many active themes (0 = unlinked)."
+          - name_or_flags: ["--theme-count-gt"]
+            type: int
+            required: false
+            description: "Keep citations with active theme count greater than this."
+          - name_or_flags: ["--theme-count-gte"]
+            type: int
+            required: false
+            description: "Keep citations with active theme count at least this."
+          - name_or_flags: ["--theme-count-lt"]
+            type: int
+            required: false
+            description: "Keep citations with active theme count less than this."
+          - name_or_flags: ["--theme-count-lte"]
+            type: int
+            required: false
+            description: "Keep citations with active theme count at most this."
       show:
         name: Show Citation
         key: show

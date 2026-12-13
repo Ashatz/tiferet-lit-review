@@ -32,6 +32,12 @@ features:
       steps:
         - name: List Activities
           service_id: list_activities_event
+  search:
+    query:
+      name: Search Workspace
+      steps:
+        - name: Search Workspace
+          service_id: query_workspace_event
   source:
     add:
       name: Add Source

@@ -92,6 +92,19 @@ openapi:
           methods: [POST]
           status_code: 200
           summary: Move source to another project
+    search:
+      prefix: /projects/<project_id>/search
+      routes:
+        query:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: Search workspace
+          description: >
+            Case-insensitive text search over sources, citations, themes, and
+            abstracts. Query params: q (required), limit (optional per-kind
+            cap, default 50, max 200). Returns grouped hits with kind, id,
+            title, snippet, plus the applied limit.
     citation:
       prefix: /projects/<project_id>/citations
       routes:
@@ -100,6 +113,11 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: List citations
+          description: >
+            Optional filters: source_id; theme_count_eq, theme_count_gt,
+            theme_count_gte, theme_count_lt, theme_count_lte (non-negative
+            integers; unlinked citations are theme_count_eq=0). Counts are
+            distinct themes with an active linkage.
         add:
           path: /
           methods: [POST]
@@ -313,5 +331,8 @@ openapi:
     COMPLEXITY_BUDGET_EXHAUSTED: 429
     BACKUP_NOT_FOUND: 404
     MONDAY_BOARD_UNAVAILABLE: 502
+    INVALID_SEARCH_QUERY: 422
+    INVALID_SEARCH_LIMIT: 422
+    INVALID_THEME_COUNT_FILTER: 422
     OPENAPI_ROUTE_NOT_FOUND: 404
     COMMAND_PARAMETER_REQUIRED: 422

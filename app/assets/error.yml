@@ -149,3 +149,18 @@ errors:
     message:
       - lang: en_US
         text: "Configured monday board is unavailable."
+  INVALID_SEARCH_QUERY:
+    name: Invalid Search Query
+    message:
+      - lang: en_US
+        text: "Search query q must be a non-empty string."
+  INVALID_SEARCH_LIMIT:
+    name: Invalid Search Limit
+    message:
+      - lang: en_US
+        text: "Search limit {limit} must be a positive integer."
+  INVALID_THEME_COUNT_FILTER:
+    name: Invalid Theme Count Filter
+    message:
+      - lang: en_US
+        text: "{name} must be a non-negative integer; received {value}."

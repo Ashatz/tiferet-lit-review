@@ -58,6 +58,17 @@ Backup HTTP surface (board id is never in the URL):
 - `GET /backups/` — list backup records; optional query `project_id`
 - `GET /backups/<id>` — show one backup by monday item id
 
+Workspace search and citation filters:
+
+- `GET /projects/<project_id>/search/?q=…` — feature `search.query`; optional
+  `limit` (default 50, max 200). Returns grouped hits (`sources`, `citations`,
+  `themes`, `abstracts`), each with `kind`, `id`, `title`, `snippet`, plus
+  `limit`.
+- `GET /projects/<project_id>/citations/` — feature `citation.list` still lists
+  all citations by default; optional `source_id` and theme-count filters
+  `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`,
+  `theme_count_lte` (unlinked = `theme_count_eq=0`).
+
 Backup records map monday columns by title (case-insensitive): Name,
 Project ID, Sequence, Database (file), State (`Current` / `Superseded`),
 Checksum, Size, Catalog (file, the `projects.yml` copy), Created
@@ -75,6 +86,8 @@ CLI (from the repository root, after `pip install -e .`):
 python lit_review_cli.py backup list
 python lit_review_cli.py backup list --project-id default
 python lit_review_cli.py backup show 1234567890
+python lit_review_cli.py search query default -q mlir
+python lit_review_cli.py citation list default --theme-count-eq 0
 ```
 
 ## Smoke checks
@@ -82,6 +95,8 @@ python lit_review_cli.py backup show 1234567890
 ```bash
 curl -s http://127.0.0.1:8888/projects/
 curl -s http://127.0.0.1:8888/backups/
+curl -s 'http://127.0.0.1:8888/projects/default/search/?q=mlir'
+curl -s 'http://127.0.0.1:8888/projects/default/citations/?theme_count_eq=0'
 curl -s http://127.0.0.1:8888/docs/openapi.json | head
 ```
 
@@ -128,5 +143,7 @@ Smoke test against the running container:
 ```bash
 curl -s http://127.0.0.1:8888/projects/
 curl -s http://127.0.0.1:8888/backups/
+curl -s 'http://127.0.0.1:8888/projects/default/search/?q=mlir'
+curl -s 'http://127.0.0.1:8888/projects/default/citations/?theme_count_eq=0'
 curl -s http://127.0.0.1:8888/docs/openapi.json | head
 ```

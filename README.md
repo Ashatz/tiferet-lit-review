@@ -31,4 +31,15 @@ drafting (`paper`) are also implemented, but as separate, researcher-initiated
 workflows — the capture and theme skills above do not assemble an Outline,
 open a Paper, or create/rewrite a KB Abstract on their own.
 
+Workspace search and citation filters (CLI / Flask):
+
+```bash
+python lit_review_cli.py search query default -q mlir
+python lit_review_cli.py citation list default --theme-count-eq 0
+```
+
+- Feature `search.query` — `GET /projects/<project_id>/search/?q=`
+- Feature `citation.list` — optional `theme_count_eq` / `_gt` / `_gte` / `_lt` /
+  `_lte` (unlinked citations: `theme_count_eq=0`)
+
 See [AGENTS.md](AGENTS.md) for the project's layer overview and runtime flow.

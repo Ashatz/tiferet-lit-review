@@ -36,6 +36,9 @@ services:
   citation_service:
     module_path: app.repos.citation
     class_name: CitationH5Repository
+  linkage_service:
+    module_path: app.repos.linkage
+    class_name: LinkageH5Repository
   add_source_event:
     module_path: app.events.source
     class_name: AddSource
@@ -98,9 +101,6 @@ services:
   theme_service:
     module_path: app.repos.theme
     class_name: ThemeH5Repository
-  linkage_service:
-    module_path: app.repos.linkage
-    class_name: LinkageH5Repository
   theme_synthesis_service:
     module_path: app.utils.synthesis
     class_name: NaiveThemeSynthesizer
@@ -146,6 +146,9 @@ services:
   abstract_synthesis_service:
     module_path: app.utils.synthesis
     class_name: NaiveAbstractSynthesizer
+  query_workspace_event:
+    module_path: app.events.search
+    class_name: QueryWorkspace
   add_abstract_event:
     module_path: app.events.abstract
     class_name: AddAbstract

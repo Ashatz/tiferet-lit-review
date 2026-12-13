@@ -71,15 +71,15 @@ In-process features only. Flask column is reference parity, not a UI dependency.
 
 | Screen / affordance | Elements (compose from catalog) | Features / events |
 | --- | --- | --- |
-| **Shell** — rail, brand, nav, sample card, breadcrumb, Search workspace | `box`, `typography`, `icon`, `button`, `card`, `text_field` | none (nav); search opens modal → workspace search feature (pending in app; wire shell once it lands) |
+| **Shell** — rail, brand, nav, sample card, breadcrumb, Search workspace | `box`, `typography`, `icon`, `button`, `card`, `text_field` | none (nav); search opens modal → `search.query` (`q`, optional `limit`) |
 | **Dashboard** hero + CTAs | `box`/`card`, `typography`, `button` | opens Capture / Add Source forms |
 | Summary metric cards | `card`, `icon`, `typography` | `theme.list`, `citation.list`, `source.list` (counts) |
 | Themes preview + New theme | list `box` rows | `theme.list`; form → `theme.add` |
-| Needs attention | `card`, `button`, amber `badge` | Unlinked via `citation.list` + `theme_count_eq=0` (pending); themes without synthesis still derived until a theme-list filter exists |
+| Needs attention | `card`, `button`, amber `badge` | Unlinked via `citation.list` + `theme_count_eq=0`; themes without synthesis still derived until a theme-list filter exists |
 | Recent activity | `card` rows | `activity.list` |
 | **Themes list** — filter, All / Without synthesis, counts, rows | `text_field`, `button`, `typography`, row `box`/`icon` | `theme.list`; Without synthesis still UI-derived for now; New → `theme.add` |
 | **Theme detail** — synthesis, Active/Retired evidence, Link citation, Retire/Reinstate | `card`, `typography`, `button`, passage `card`s | `theme.show`; Edit synthesis → `theme.update`; Link → `theme.link`; Retire/Reinstate → `theme.retire` / `theme.reinstate` |
-| **Citations list** — filter, All / Unlinked (+ badge), rows | same list pattern + amber badge | `citation.list` with `theme_count_eq` / `_gt` / `_gte` / `_lt` / `_lte` (unlinked = `theme_count_eq=0`, pending in app); Capture → `citation.add` |
+| **Citations list** — filter, All / Unlinked (+ badge), rows | same list pattern + amber badge | `citation.list` with `theme_count_eq` / `_gt` / `_gte` / `_lt` / `_lte` (unlinked = `theme_count_eq=0`); Capture → `citation.add` |
 | **Citation detail** — passage, Edit, Linked themes | `card`, `button` | `citation.show` / `citation.update`; Link → `theme.link`; theme chips → `theme.show` |
 | **Sources list** — filter, rows | list pattern | `source.list`; Add → `source.add` |
 | **Source detail** — overview note, URL, captured passages | `card`, `typography`, `button` | `source` show via list/get fields; passages via `citation.list`; Capture → `citation.add` |
@@ -88,7 +88,7 @@ In-process features only. Flask column is reference parity, not a UI dependency.
 | **Modal: Create theme** | name + optional synthesis | `theme.add` (+ initial description if supported) |
 | **Modal: Edit synthesis** | textarea | `theme.update` (manual). Design has **no** auto-resynthesize control |
 | **Modal: Link evidence** | select citation↔theme | `theme.link` |
-| **Modal: Search workspace** | `text_field` + result rows | Dedicated workspace search feature (pending in app; wire shell/modal to that name when it lands) |
+| **Modal: Search workspace** | `text_field` + result rows | `search.query` (`q`, optional `limit`); grouped hits: `sources` / `citations` / `themes` / `abstracts` |
 
 ## 5. Component inventory → `tiferet-elements`
 
@@ -115,8 +115,8 @@ Catalog today: `box`, `typography`, `button`, `text_field`, `icon`, `card`, `for
 
 **Resolved decisions (former gaps 1–3):**
 
-1. **Workspace search** — A dedicated workspace search feature is being added to the app (another worker). Shell/modal will wire to that feature name once it lands (pending in app).
-2. **Unlinked citations** — Citation list query filters: `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`, `theme_count_lte`. Unlinked view = `theme_count_eq=0`. Wire the Unlinked list / Needs-attention unlinked count to those names once they land (pending in app). “Without synthesis” for themes remains UI-derived until a theme-list filter exists.
+1. **Workspace search** — App feature `search.query` is live (`GET /projects/<project_id>/search/?q=`). Shell/modal should call `search.query` with `q` and optional `limit`.
+2. **Unlinked citations** — Citation list filters are live: `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`, `theme_count_lte`. Unlinked view = `theme_count_eq=0`. “Without synthesis” for themes remains UI-derived until a theme-list filter exists.
 3. **Theme `tone`** — UI-only, kept in `streamlit_ui` (e.g. hash/cycle over the four Make wells). **Not** added to the domain.
 
 **Still open:**
