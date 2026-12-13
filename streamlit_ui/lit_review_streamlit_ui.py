@@ -4,10 +4,10 @@
 # *** imports
 
 # ** core
-# Patch tiferet-streamlit's declared floor before that package is imported.
-from streamlit_ui.compat import relax_tiferet_streamlit_pin
+# Patch tiferet-streamlit before that package is imported.
+from streamlit_ui.compat import apply_compat_patches
 
-relax_tiferet_streamlit_pin()
+apply_compat_patches()
 
 # ** app
 from streamlit_ui.blueprints import APP_CONFIG_FILE, build_streamlit_ui
