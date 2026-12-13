@@ -13,6 +13,11 @@ See [docs/ui-plan.md](../docs/ui-plan.md) for page inventory, feature mapping,
 and phased build order. The plan’s design source of truth is the Figma Make
 code layer (`App.tsx` / `index.css`), not the earlier PDF/PNGs.
 
+The UI is a single wide workspace page with a custom rail (Dashboard, Themes,
+Citations, Sources), project switcher, in-process feature dispatch, workspace
+search via `search.query`, and Unlinked citations via
+`citation.list` + `theme_count_eq=0`.
+
 ## Version note
 
 `tiferet-streamlit` 1.0.1 declares and asserts `tiferet>=2.1.1`, while
@@ -20,8 +25,10 @@ code layer (`App.tsx` / `index.css`), not the earlier PDF/PNGs.
 `tiferet-elements` 1.0.0 declares `tiferet>=2.0.3` but a normal pip resolve may
 still upgrade Tiferet to 2.2.x. Install with the recipe below so the UI stays
 on Streamlit/Elements without upgrading Tiferet past the lit-review pin. After
-installing `tiferet-streamlit` with `--no-deps`, run the pin relax helper so its
-import-time assert accepts the 2.0.x floor.
+installing `tiferet-streamlit` with `--no-deps`, run `python -m streamlit_ui.compat`
+so it (1) relaxes the import-time tiferet floor to 2.0.x and (2) softens the
+page-config probe that still reads Streamlit’s removed `tracked_commands`
+attribute (Streamlit 1.68+).
 
 ## Local install
 
@@ -62,15 +69,26 @@ Optional env (Streamlit server):
 Flask API. An HTTP client against Flask remains a possible future option for a
 detached UI, not part of the current design.
 
+## Demo data
+
+Seed (or skip if already populated) the Figma-aligned demo project into
+`.lit_review`:
+
+```bash
+PYTHONPATH=. python3 streamlit_ui/scripts/seed_demo_project.py
+```
+
 ## Smoke checks
 
 ```bash
-python3 -c "from streamlit_ui.compat import relax_tiferet_streamlit_pin; relax_tiferet_streamlit_pin(); from streamlit_ui.blueprints import build_page_map, build_ui_theme; from streamlit_ui import tokens; print(sorted(build_page_map())); print(build_ui_theme().primary_color, tokens.COLOR_ACCENT)"
-streamlit run streamlit_ui/lit_review_streamlit_ui.py --server.headless true --server.port 8501
+python3 -c "from streamlit_ui.compat import apply_compat_patches; apply_compat_patches(); from streamlit_ui.blueprints import build_page_map, build_ui_theme; from streamlit_ui import tokens; print(sorted(build_page_map())); print(build_ui_theme().primary_color, tokens.COLOR_ACCENT)"
+python3 -m pytest streamlit_ui/tests -q
+PYTHONPATH=. python3 streamlit_ui/scripts/seed_demo_project.py
+streamlit run streamlit_ui/lit_review_streamlit_ui.py --server.headless true --server.port 8501 --server.address 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8501` for the interactive shell (Dashboard / Themes /
-Citations / Sources nav + Make-token dark theme). Detail routes are stubs.
+Open `http://127.0.0.1:8501`. Use the project switcher in the rail; data comes
+from `.lit_review` for the selected project.
 
 ## Docker
 

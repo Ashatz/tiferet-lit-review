@@ -119,11 +119,11 @@ Catalog today: `box`, `typography`, `button`, `text_field`, `icon`, `card`, `for
 2. **Unlinked citations** — Citation list filters are live: `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`, `theme_count_lte`. Unlinked view = `theme_count_eq=0`. “Without synthesis” for themes remains UI-derived until a theme-list filter exists.
 3. **Theme `tone`** — UI-only, kept in `streamlit_ui` (e.g. hash/cycle over the four Make wells). **Not** added to the domain.
 
-**Still open:**
+**Resolved in the Streamlit build:**
 
-4. **Sample workspace / reset on reload** — prototype chrome only.
-5. **Locator display strings** (`pp. 48–50`) vs stored convention shapes (`12-14`) — need a display formatter.
-6. **Medium select labels** (`Book`/`PDF`/…) vs domain keys (`book`/`pdf`/…).
+4. **Sample workspace / reset on reload** — dropped. The shell uses a real project switcher over catalog projects (default project when none is selected) and footer shows the active project name.
+5. **Locator display strings** — `format_locator_display` / `parse_locator_input` in `streamlit_ui/formatters.py`.
+6. **Medium select labels** — `medium_label` / `medium_key` in `streamlit_ui/formatters.py`.
 
 **In the design as manual UX; app also has a different operation:**
 
