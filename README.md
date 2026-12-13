@@ -17,19 +17,23 @@ feature step. It prints `pong` and exits with code `0`.
 
 ## Agent-assisted capture
 
-Once the CLI is installed, hand a PDF, book, or excerpt to an agent in this
-repo and ask it to capture the reading. Project skills live in
-`.agents/skills/` and cover the capture and thematic-organization loop:
+Hand a PDF, book, excerpt, or citation photo to an agent and ask it to capture
+the reading. Project skills live in `.agents/skills/` and prefer the live
+Flask web API (ngrok tunnel when the researcher has one up), with CLI as a
+fallback:
 
-- `tiferet-lit-review-ingest` — `source add`, optional `source attach` for a
-  supplied local file, and `citation add` from researcher-approved passages
-- `tiferet-lit-review-theme` — `theme add` / `theme link` / `theme update` /
-  `theme synthesize` / `theme show` after you confirm
+- `tiferet-lit-review-ingest` — source/citation capture (author string or
+  `{display_name}` forms), citation `theme_count_*` filters, monday
+  `GET /backups/` list, project `backup_version` / `last_backup_at`
+- `tiferet-lit-review-theme` — theme create / link / update / synthesize /
+  show / weight after you confirm; unlinked discovery via `theme_count_eq=0`
+- `tiferet-lit-review-search` — feature `search.query`
+  (`GET /projects/<project_id>/search/?q=` + optional `limit`)
 
 Abstract composition (`abstract`), Outline assembly (`outline`), and Paper
 drafting (`paper`) are also implemented, but as separate, researcher-initiated
-workflows — the capture and theme skills above do not assemble an Outline,
-open a Paper, or create/rewrite a KB Abstract on their own.
+workflows — the skills above do not assemble an Outline, open a Paper, or
+create/rewrite a KB Abstract on their own.
 
 Workspace search and citation filters (CLI / Flask):
 

@@ -1,17 +1,17 @@
 ---
 name: tiferet-lit-review-theme
-description: Create themes, link existing citations to them, write or re-synthesize a theme description, record a researcher-confirmed relevancy weight on one mapping, and show what a theme currently says in the tiferet-lit-review knowledge base. Use this whenever the user wants to group citations by idea, start a theme, attach evidence to a theme, curate the theme narrative, judge thematic novelty of a linkage, inspect what a theme currently says, or organize captured reading around an argument — even if they do not say "theme." Do not use this to capture a new source; that is tiferet-lit-review-ingest. Do not write a weight until the researcher agrees, and do not synthesize, retire, hide, or filter because a weight was set.
+description: Create themes, link existing citations to them, write or re-synthesize a theme description, record a researcher-confirmed relevancy weight on one mapping, and show what a theme currently says — preferably via the live Flask web API. Use whenever the user wants to group citations by idea, start a theme, attach evidence to a theme, curate the theme narrative, judge thematic novelty of a linkage, inspect what a theme currently says, find unlinked citations (theme_count_eq=0), or organize captured reading around an argument — even if they do not say "theme." Do not use this to capture a new source; that is tiferet-lit-review-ingest. Do not write a weight until the researcher agrees, and do not synthesize, retire, hide, or filter because a weight was set.
 ---
 
 # Themes in tiferet-lit-review
 
 The theme, not the source, is the unit of intellectual work. This skill
-covers the implemented theme surface on `v1.x-proto`, including an optional
-relevancy weight on each citation–theme linkage.
-Outline assembly and Paper composition are implemented elsewhere in the app
-(see § Boundary with later workflows); this skill organizes already-captured
-evidence into themes and does not assemble an Outline or open/draft a Paper
-itself.
+covers the implemented theme surface (feature ids under `theme.*`), including
+an optional relevancy weight on each citation–theme linkage. Prefer the live
+web API when the Flask app is reachable. Outline assembly and Paper
+composition are implemented elsewhere in the app (see § Boundary with later
+workflows); this skill organizes already-captured evidence into themes and
+does not assemble an Outline or open/draft a Paper itself.
 
 ## When to use
 
@@ -19,11 +19,50 @@ itself.
 - The user asks what a theme currently says, or to attach a citation to one.
 - The user wants to write or replace a theme's narrative by hand.
 - Ingest just captured citations and the researcher is ready to confirm links.
+- The user wants to find citations with no active theme linkage
+  (`theme_count_eq=0` on `citation.list`).
 
 Do not use this skill to invent bibliographic records, extract PDF text,
 or decide theme membership without the researcher.
 
-## Current CLI surface
+## Live Web API (preferred)
+
+| Setting | Value |
+|---|---|
+| Base URL | `https://fragility-clerk-decoy.ngrok-free.dev` (may be down; researcher restarts ngrok) |
+| Required header | `ngrok-skip-browser-warning: 1` |
+| Default project | `default` unless the researcher names another |
+
+Derive routes from `flask_api/assets/openapi.yml` and
+`app/assets/feature.yml`. Do not invent paths.
+
+| Feature | HTTP |
+|---|---|
+| `theme.list` | `GET /projects/<project_id>/themes/` |
+| `theme.add` | `POST /projects/<project_id>/themes/` |
+| `theme.show` | `GET /projects/<project_id>/themes/<id>` |
+| `theme.update` | `PUT` or `PATCH /projects/<project_id>/themes/<id>` |
+| `theme.link` | `POST /projects/<project_id>/themes/link` |
+| `theme.synthesize` | `POST /projects/<project_id>/themes/<id>/synthesize` |
+| `theme.retire` | `POST /projects/<project_id>/themes/retire` |
+| `theme.reinstate` | `POST /projects/<project_id>/themes/reinstate` |
+| `theme.weight` | `POST /projects/<project_id>/themes/weight` |
+| `theme.clear_weight` | `POST /projects/<project_id>/themes/clear-weight` |
+
+To find citations still needing a theme decision (active theme count = 0):
+
+```bash
+curl -s -H 'ngrok-skip-browser-warning: 1' \
+  'https://fragility-clerk-decoy.ngrok-free.dev/projects/default/citations/?theme_count_eq=0'
+```
+
+Related `citation.list` filters (non-negative integers; retired linkages do
+not count): `theme_count_eq`, `theme_count_gt`, `theme_count_gte`,
+`theme_count_lt`, `theme_count_lte`, plus optional `source_id`. Invalid →
+`INVALID_THEME_COUNT_FILTER` (422). Capture of new citations is
+`tiferet-lit-review-ingest`. Workspace search is `tiferet-lit-review-search`.
+
+## Current CLI surface (secondary)
 
 Run from the repository root with the project venv active when `.venv` exists.
 Every store command takes a leading positional `project_id`:
@@ -32,7 +71,8 @@ Every store command takes a leading positional `project_id`:
 python lit_review_cli.py theme <command> PROJECT_ID [flags]
 ```
 
-Resolve the store first if you do not already hold `PROJECT_ID`:
+Resolve the store first if you do not already hold `PROJECT_ID` (default
+`default` when operating the live app and the researcher has not named one):
 
 ```bash
 python lit_review_cli.py project list
@@ -103,9 +143,13 @@ commands.
 
 ### 0. Resolve the project store
 
-Hold a real `PROJECT_ID` before any theme or citation command:
+Hold a real `PROJECT_ID` before any theme or citation command. Prefer
+`default` on the live API unless the researcher names another:
 
 ```bash
+curl -s -H 'ngrok-skip-browser-warning: 1' \
+  https://fragility-clerk-decoy.ngrok-free.dev/projects/
+# or CLI:
 python lit_review_cli.py project list
 python lit_review_cli.py project show PROJECT_ID
 ```
@@ -119,7 +163,12 @@ You need a real `citation_id` (UUID from `citation add` / `citation list`).
 If the citation does not exist yet, stop and use `tiferet-lit-review-ingest`.
 
 ```bash
+# Unlinked citations (no active theme linkage)
+curl -s -H 'ngrok-skip-browser-warning: 1' \
+  "https://fragility-clerk-decoy.ngrok-free.dev/projects/${PROJECT_ID}/citations/?theme_count_eq=0"
+# or by source:
 python lit_review_cli.py citation list PROJECT_ID -s SOURCE_ID
+python lit_review_cli.py citation list PROJECT_ID --theme-count-eq 0
 ```
 
 ### 2. Assess the citation, then find or create the theme
@@ -128,6 +177,9 @@ Whenever a citation is newly captured or brought up for review, assess it
 against the themes already in the store before proposing a link.
 
 ```bash
+curl -s -H 'ngrok-skip-browser-warning: 1' \
+  "https://fragility-clerk-decoy.ngrok-free.dev/projects/${PROJECT_ID}/themes/"
+# or:
 python lit_review_cli.py theme list PROJECT_ID
 ```
 
@@ -306,7 +358,10 @@ Re-running the first `theme link` must not increase `linkage_count`.
 
 ## Quality checklist
 
-- `PROJECT_ID` was resolved before any store command.
+- Used the live API base URL + `ngrok-skip-browser-warning: 1` when operating
+  the running app; did not invent theme or citation routes.
+- `PROJECT_ID` was `default` or an explicit researcher choice before store commands.
+- Unlinked-citation discovery used `theme_count_eq=0` (shipped filter name).
 - A citation brought up for review was compared with existing theme
   descriptions before a link or a new theme was proposed.
 - A weak fit was not forced onto an existing theme. A possible new theme was
