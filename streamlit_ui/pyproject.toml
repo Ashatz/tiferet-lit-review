@@ -1,0 +1,33 @@
+[project]
+name = "tiferet-lit-review-streamlit-ui"
+version = "0.1.0"
+description = "Streamlit UI surface for the tiferet-lit-review application."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "tiferet-lit-review @ file:../",
+    "tiferet-streamlit==1.0.1",
+    "tiferet-elements==1.0.0",
+    "streamlit>=1.36.0",
+    "toml>=0.10",
+    "packaging>=23",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "pytest_env",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["streamlit_ui", "streamlit_ui.views"]
+
+[tool.setuptools.package-dir]
+streamlit_ui = "."
+
+[tool.setuptools.package-data]
+streamlit_ui = ["assets/*.yml", "assets/*.toml"]

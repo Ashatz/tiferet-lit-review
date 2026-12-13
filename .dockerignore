@@ -1,5 +1,6 @@
-# Used when building the Flask API image from the repository root:
+# Used when building surface images from the repository root:
 #   docker build -f flask_api/Dockerfile -t tiferet-lit-review-flask-api .
+#   docker build -f streamlit_ui/Dockerfile -t tiferet-lit-review-streamlit-ui .
 
 .git
 .venv
@@ -23,4 +24,5 @@ docs/_build
 .agents
 *.md
 !flask_api/README.md
+!streamlit_ui/README.md
 !README.md
