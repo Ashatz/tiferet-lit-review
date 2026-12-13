@@ -25,6 +25,22 @@ cli:
         args:
           - name_or_flags: ["id"]
             description: "The project identifier to show."
+    backup:
+      list:
+        name: List Backups
+        key: list
+        group_key: backup
+        args:
+          - name_or_flags: ["--project-id"]
+            required: false
+            description: "Optional catalog project identifier to filter backups."
+      show:
+        name: Show Backup
+        key: show
+        group_key: backup
+        args:
+          - name_or_flags: ["id"]
+            description: "The monday item identifier of the backup to show."
     activity:
       list:
         name: List Activities

@@ -15,6 +15,17 @@ features:
       steps:
         - name: Show Project
           service_id: get_project_event
+  backup:
+    list:
+      name: List Backups
+      steps:
+        - name: List Backups
+          service_id: list_backups_event
+    show:
+      name: Show Backup
+      steps:
+        - name: Show Backup
+          service_id: get_backup_event
   activity:
     list:
       name: List Activities

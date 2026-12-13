@@ -13,7 +13,7 @@ WORKDIR /src
 
 # System deps for building scientific wheels pulled by tiferet-h5 / tables.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libhdf5-dev \
+    && apt-get install -y --no-install-recommends build-essential libhdf5-dev git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . /src
@@ -23,6 +23,8 @@ COPY . /src
 # this project's package metadata from flask_api/pyproject.toml.
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
+    && pip install --no-cache-dir \
+        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.x-proto' \
     && pip install --no-cache-dir 'tiferet-openapi>=1.0.0' 'flask>=3.1.2' 'flask_cors>=6.0.1' \
     && pip install --no-cache-dir --no-deps 'tiferet-flask==1.0.0' \
     && pip install --no-cache-dir --no-deps ./flask_api

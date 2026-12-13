@@ -16,6 +16,9 @@ from ..events.project import PROJECT_NOT_FOUND_ID
 
 # *** constants
 
+# ** constant: catalog_feature_prefixes
+CATALOG_FEATURE_PREFIXES = ('project.', 'backup.')
+
 # ** constant: catalog_feature_prefix
 CATALOG_FEATURE_PREFIX = 'project.'
 
@@ -44,9 +47,9 @@ class LitReviewFeatureContext(FeatureContext):
     '''
     Feature executor that binds a catalog Project before store-backed steps run.
 
-    Catalog features (``project.*``) resolve against the catalog container
-    only. Every other feature requires ``project_id`` and fails before any
-    store write when the id is missing or unknown.
+    Catalog features (``project.*``, ``backup.*``) resolve against the
+    catalog container only. Every other feature requires ``project_id``
+    and fails before any store write when the id is missing or unknown.
     '''
 
     # * attribute: get_project_dependency
@@ -188,7 +191,7 @@ class LitReviewFeatureContext(FeatureContext):
 
         # Catalog commands do not bind a research store.
         feature = self.domain
-        if not (feature.id or '').startswith(CATALOG_FEATURE_PREFIX):
+        if not (feature.id or '').startswith(CATALOG_FEATURE_PREFIXES):
             catalog_get_dependency = self.get_dependency
             self._bind_project_store(request, feature.id)
             self.context_data = dict(self.context_data or {})

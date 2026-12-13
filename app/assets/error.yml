@@ -124,3 +124,28 @@ errors:
     message:
       - lang: en_US
         text: "A link citation cannot retarget its pointer or change type."
+  MONDAY_API_KEY_MISSING:
+    name: Monday API Key Missing
+    message:
+      - lang: en_US
+        text: "MONDAY_API_KEY is not set."
+  MONDAY_API_ERROR:
+    name: Monday API Error
+    message:
+      - lang: en_US
+        text: "A Monday.com API error occurred."
+  COMPLEXITY_BUDGET_EXHAUSTED:
+    name: Complexity Budget Exhausted
+    message:
+      - lang: en_US
+        text: "Monday.com complexity budget exhausted. Retry in {retry_in_seconds} seconds."
+  BACKUP_NOT_FOUND:
+    name: Backup Not Found
+    message:
+      - lang: en_US
+        text: "Backup not found: {id}."
+  MONDAY_BOARD_UNAVAILABLE:
+    name: Monday Board Unavailable
+    message:
+      - lang: en_US
+        text: "Configured monday board is unavailable."

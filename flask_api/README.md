@@ -50,11 +50,27 @@ Optional env:
 - `FLASK_HOST` (default `0.0.0.0`)
 - `FLASK_PORT` (default `8888`)
 - `FLASK_DEBUG` (`1` to enable debug)
+- `MONDAY_API_KEY` (required for backup list/show; never commit this value)
+- `MONDAY_BOARD_ID` (optional; defaults to `18439719895`, the Store Backups board)
+
+Backup HTTP surface (board id is never in the URL):
+
+- `GET /backups/` — list backup records; optional query `project_id`
+- `GET /backups/<id>` — show one backup by monday item id
+
+CLI (from the repository root, after `pip install -e .`):
+
+```bash
+python lit_review_cli.py backup list
+python lit_review_cli.py backup list --project-id default
+python lit_review_cli.py backup show 1234567890
+```
 
 ## Smoke checks
 
 ```bash
 curl -s http://127.0.0.1:8888/projects/
+curl -s http://127.0.0.1:8888/backups/
 curl -s http://127.0.0.1:8888/docs/openapi.json | head
 ```
 
@@ -71,8 +87,12 @@ app and `flask_api/` are available; the root `.dockerignore` applies (keeps
 docker build -f flask_api/Dockerfile -t tiferet-lit-review-flask-api .
 ```
 
+Put `MONDAY_API_KEY` (and optionally `MONDAY_BOARD_ID`) in a local `.env`
+file that is not committed, then:
+
 ```bash
 docker run --rm -p 8888:8888 \
+  --env-file .env \
   -e FLASK_HOST=0.0.0.0 \
   -e FLASK_PORT=8888 \
   -v "$PWD/.lit_review:/src/.lit_review" \
@@ -83,15 +103,19 @@ Notes:
 
 - Image `ENV` / entrypoint already default to `FLASK_HOST=0.0.0.0` and
   `FLASK_PORT=8888`; the `-e` flags make that explicit for overrides.
+- `--env-file .env` supplies `MONDAY_API_KEY` / `MONDAY_BOARD_ID` without
+  putting them on the command line.
 - Optional volume mounts host `.lit_review` (project catalog + HDF5 stores).
   Without it the container seeds a fresh default catalog on first use.
-- Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.0.x),
-  then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`, then
-  `--no-deps ./flask_api`.
+- Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.0.x
+  and pulls tiferet-monday), then tiferet-monday again from GitHub
+  `v1.x-proto`, then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`,
+  then `--no-deps ./flask_api`.
 
 Smoke test against the running container:
 
 ```bash
 curl -s http://127.0.0.1:8888/projects/
+curl -s http://127.0.0.1:8888/backups/
 curl -s http://127.0.0.1:8888/docs/openapi.json | head
 ```

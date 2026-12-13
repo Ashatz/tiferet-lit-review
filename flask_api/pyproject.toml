@@ -8,6 +8,7 @@ dependencies = [
     "tiferet-lit-review @ file:../",
     "tiferet-flask>=1.0.0",
     "tiferet-openapi>=1.0.0",
+    "tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.x-proto",
 ]
 
 [project.optional-dependencies]

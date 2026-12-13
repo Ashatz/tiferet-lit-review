@@ -18,6 +18,19 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: Show project
+    backup:
+      prefix: /backups
+      routes:
+        list:
+          path: /
+          methods: [GET]
+          status_code: 200
+          summary: List backups
+        show:
+          path: /<id>
+          methods: [GET]
+          status_code: 200
+          summary: Show backup
     activity:
       prefix: /projects/<project_id>/activities
       routes:
@@ -280,5 +293,10 @@ openapi:
     INVALID_CITATION_TYPE: 422
     INVALID_CITATION_LINK_POINTER: 422
     CITATION_LINK_IMMUTABLE: 422
+    MONDAY_API_KEY_MISSING: 503
+    MONDAY_API_ERROR: 502
+    COMPLEXITY_BUDGET_EXHAUSTED: 429
+    BACKUP_NOT_FOUND: 404
+    MONDAY_BOARD_UNAVAILABLE: 502
     OPENAPI_ROUTE_NOT_FOUND: 404
     COMMAND_PARAMETER_REQUIRED: 422

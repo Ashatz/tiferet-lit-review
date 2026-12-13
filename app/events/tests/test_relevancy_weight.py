@@ -491,6 +491,7 @@ def test_weighted_and_unweighted_linkages_synthesize_the_same(theme):
     theme_service.get.return_value = theme
     linkage_service.list.return_value = [older_link, newer_link]
     citation_service.get.side_effect = lambda citation_id: citations[citation_id]
+    citation_service.list.return_value = [older, newer]
     dependencies = {
         'theme_service': theme_service,
         'linkage_service': linkage_service,

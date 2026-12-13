@@ -547,6 +547,7 @@ def test_link_citation_to_theme_idempotent_with_synthesis_records_only_synthesiz
     activity_service = mock.Mock(spec=ActivityService)
     theme_service.get.return_value = theme
     citation_service.get.return_value = citation
+    citation_service.list.return_value = [citation]
     linkage_service.list.return_value = [linkage]
     theme_synthesis_service.synthesize.return_value = 'Resynthesized text.'
 

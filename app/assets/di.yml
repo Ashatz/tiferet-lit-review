@@ -13,6 +13,17 @@ services:
   get_project_event:
     module_path: app.events.project
     class_name: GetProject
+  backup_service:
+    module_path: app.repos.backup
+    class_name: BackupMondayRepository
+    parameters:
+      backup_config: app/assets/backup.yml
+  list_backups_event:
+    module_path: app.events.backup
+    class_name: ListBackups
+  get_backup_event:
+    module_path: app.events.backup
+    class_name: GetBackup
   activity_service:
     module_path: app.repos.activity
     class_name: ActivityH5Repository

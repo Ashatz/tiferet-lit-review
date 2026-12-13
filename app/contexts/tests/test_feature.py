@@ -35,6 +35,7 @@ ASSET_FILES = [
     'error.yml',
     'cli.yml',
     'citation_styles.yml',
+    'backup.yml',
 ]
 
 # *** fixtures
@@ -234,6 +235,66 @@ def test_project_list_and_show_do_not_open_store(app_home):
     assert any(item.id == 'paper' for item in listed)
     assert shown.id == 'paper'
     assert shown.name == 'Paper'
+
+# ** test: test_backup_list_does_not_require_project_id
+def test_backup_list_does_not_require_project_id():
+    '''
+    backup.list is a catalog feature and runs without project_id.
+    '''
+
+    # Load the real backup.list feature from the checked-in configuration.
+    feature_repo = FeatureConfigRepository(feature_config='app/assets/feature.yml')
+    feature = feature_repo.get('backup.list')
+
+    # Step resolution returns a mocked list event; no catalog project lookup.
+    mock_event = mock.Mock()
+
+    def get_dependency(service_id, *flags):
+        return mock_event
+
+    feature_context = LitReviewFeatureContext.from_domain(
+        feature,
+        get_dependency=get_dependency,
+        get_project_dependency=lambda project_id, h5_file: get_dependency,
+    )
+
+    # Execute with an empty request, as GET /backups/ would.
+    request = RequestContext(data={})
+    feature_context.execute_feature(request)
+
+    # The list event ran; no project store was bound.
+    mock_event.execute.assert_called()
+
+
+# ** test: test_backup_show_does_not_require_project_id
+def test_backup_show_does_not_require_project_id():
+    '''
+    backup.show is a catalog feature and runs without project_id.
+    '''
+
+    # Load the real backup.show feature from the checked-in configuration.
+    feature_repo = FeatureConfigRepository(feature_config='app/assets/feature.yml')
+    feature = feature_repo.get('backup.show')
+
+    # Step resolution returns a mocked get event.
+    mock_event = mock.Mock()
+
+    def get_dependency(service_id, *flags):
+        return mock_event
+
+    feature_context = LitReviewFeatureContext.from_domain(
+        feature,
+        get_dependency=get_dependency,
+        get_project_dependency=lambda project_id, h5_file: get_dependency,
+    )
+
+    # Execute with only the monday item id.
+    request = RequestContext(data={'id': '111'})
+    feature_context.execute_feature(request)
+
+    # The show event ran without a project binding.
+    mock_event.execute.assert_called()
+
 
 # ** test: test_missing_project_id_fails_before_store_write
 def test_missing_project_id_fails_before_store_write(app_home):

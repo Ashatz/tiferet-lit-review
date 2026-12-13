@@ -8,6 +8,7 @@ dependencies = [
     "tiferet>=2.0.3,<2.1",
     "tiferet-h5>=1.0.0b1",
     "tiferet-kb>=1.0.0b2",
+    "tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.x-proto",
 ]
 
 [project.optional-dependencies]
