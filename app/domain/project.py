@@ -4,6 +4,7 @@
 
 # ** core
 from time import time
+from typing import Optional
 
 # ** infra
 from pydantic import Field
@@ -55,4 +56,16 @@ class Project(DomainObject):
     created_at: int = Field(
         default_factory=lambda: int(time()),
         description='The unix creation timestamp (UTC seconds since epoch).',
+    )
+
+    # * attribute: backup_version
+    backup_version: Optional[int] = Field(
+        default=None,
+        description='Sequence of the project\'s current backup, or None if never backed up.',
+    )
+
+    # * attribute: last_backup_at
+    last_backup_at: Optional[int] = Field(
+        default=None,
+        description='Unix timestamp (UTC seconds) of the last backup, or None if never backed up.',
     )

@@ -8,6 +8,10 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: List projects
+          description: >
+            Catalog rows include id, name, h5_file, created_at (unix seconds),
+            backup_version (int or null; Sequence of the current backup), and
+            last_backup_at (unix seconds or null).
         add:
           path: /
           methods: [POST]
@@ -18,6 +22,10 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: Show project
+          description: >
+            Returns id, name, h5_file, created_at (unix seconds),
+            backup_version (int or null), and last_backup_at (unix seconds or
+            null).
     backup:
       prefix: /backups
       routes:
@@ -26,11 +34,18 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: List backups
+          description: >
+            Maps monday columns Name, Project ID, Sequence, Database, State
+            (Current or Superseded), Checksum, Size, Catalog, Created. Dates
+            are unix seconds. Optional query project_id.
         show:
           path: /<id>
           methods: [GET]
           status_code: 200
           summary: Show backup
+          description: >
+            Same fields as list. created_at is a unix timestamp from the
+            Created creation-log column.
     activity:
       prefix: /projects/<project_id>/activities
       routes:

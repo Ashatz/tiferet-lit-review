@@ -25,53 +25,71 @@ from app.repos.backup import (
 # ** constant: column_ids
 COLUMN_IDS = {
     'project_id': 'text_project',
-    'status': 'status',
+    'sequence': 'numbers_sequence',
+    'database_asset_id': 'files_database',
+    'state': 'status_state',
     'checksum': 'text_checksum',
-    'catalog_checksum': 'text_catalog_checksum',
     'size_bytes': 'numbers_size',
-    'h5_asset_id': 'files_h5',
     'catalog_asset_id': 'files_catalog',
+    'created_at': 'creation_log',
 }
 
 # ** constant: sample_item
 SAMPLE_ITEM = {
     'id': '111',
     'name': 'default-backup',
-    'created_at': '2026-01-01T00:00:00Z',
     'board': {'id': '18439719895'},
     'column_values': [
         {'id': 'text_project', 'text': 'default', 'type': 'text'},
-        {'id': 'status', 'text': 'Complete', 'type': 'status'},
-        {'id': 'text_checksum', 'text': 'abc123', 'type': 'text'},
-        {'id': 'text_catalog_checksum', 'text': 'def456', 'type': 'text'},
-        {'id': 'numbers_size', 'text': '2048', 'type': 'numbers'},
+        {'id': 'numbers_sequence', 'text': '3', 'type': 'numbers'},
         {
-            'id': 'files_h5',
+            'id': 'files_database',
             'text': 'store.h5',
             'type': 'file',
             'files': [{'asset_id': '9001'}],
         },
+        {'id': 'status_state', 'text': 'Current', 'type': 'status'},
+        {'id': 'text_checksum', 'text': 'abc123', 'type': 'text'},
+        {'id': 'numbers_size', 'text': '2048', 'type': 'numbers'},
         {
             'id': 'files_catalog',
             'text': 'projects.yml',
             'type': 'file',
             'files': [{'asset_id': '9002'}],
         },
+        {
+            'id': 'creation_log',
+            'text': '2026-01-01 00:00:00 UTC',
+            'type': 'creation_log',
+            'created_at': '2026-01-01T00:00:00Z',
+        },
         {'id': 'unknown_col', 'text': 'ignored', 'type': 'text'},
+        {'id': 'series_col', 'text': 'dropped', 'type': 'text'},
     ],
 }
 
 # ** constant: board_columns
 BOARD_COLUMNS = [
     {'id': 'text_project', 'title': 'Project ID', 'type': 'text'},
-    {'id': 'status', 'title': 'Status', 'type': 'status'},
+    {'id': 'numbers_sequence', 'title': 'Sequence', 'type': 'numbers'},
+    {'id': 'files_database', 'title': 'Database', 'type': 'file'},
+    {'id': 'status_state', 'title': 'State', 'type': 'status'},
     {'id': 'text_checksum', 'title': 'Checksum', 'type': 'text'},
-    {'id': 'text_catalog_checksum', 'title': 'Catalog checksum', 'type': 'text'},
     {'id': 'numbers_size', 'title': 'Size', 'type': 'numbers'},
-    {'id': 'files_h5', 'title': 'H5 file', 'type': 'file'},
     {'id': 'files_catalog', 'title': 'Catalog', 'type': 'file'},
+    {'id': 'creation_log', 'title': 'Created', 'type': 'creation_log'},
     {'id': 'extra', 'title': 'Notes', 'type': 'text'},
 ]
+
+# ** constant: footer_item
+FOOTER_ITEM = {
+    'id': '',
+    'name': '',
+    'board': {'id': '18439719895'},
+    'column_values': [
+        {'id': 'numbers_sequence', 'text': '3', 'type': 'numbers'},
+    ],
+}
 
 # *** fixtures
 
@@ -105,12 +123,12 @@ def test_from_item_maps_known_columns_and_ignores_unknown():
     assert backup.id == '111'
     assert backup.name == 'default-backup'
     assert backup.project_id == 'default'
-    assert backup.status == 'Complete'
+    assert backup.sequence == 3
+    assert backup.state == 'Current'
     assert backup.checksum == 'abc123'
-    assert backup.catalog_checksum == 'def456'
     assert backup.size_bytes == 2048
-    assert backup.created_at == '2026-01-01T00:00:00Z'
-    assert backup.h5_asset_id == '9001'
+    assert backup.created_at == 1767225600
+    assert backup.database_asset_id == '9001'
     assert backup.catalog_asset_id == '9002'
 
 
@@ -124,7 +142,6 @@ def test_from_item_missing_columns_are_none():
     item = {
         'id': '222',
         'name': 'sparse',
-        'created_at': None,
         'column_values': [],
     }
     backup = BackupMondayObject.from_item(item, {}).map()
@@ -133,8 +150,11 @@ def test_from_item_missing_columns_are_none():
     assert backup.id == '222'
     assert backup.name == 'sparse'
     assert backup.project_id is None
+    assert backup.sequence is None
+    assert backup.state is None
     assert backup.size_bytes is None
-    assert backup.h5_asset_id is None
+    assert backup.created_at is None
+    assert backup.database_asset_id is None
 
 
 # ** test: test_list_maps_items_and_filters_project
@@ -162,6 +182,26 @@ def test_list_maps_items_and_filters_project(repo):
         [{'items_page': {'cursor': None, 'items': [SAMPLE_ITEM]}}],
     ]
     assert repo.list(project_id='other') == []
+
+
+# ** test: test_list_skips_footer_row
+def test_list_skips_footer_row(repo):
+    '''
+    list ignores a trailing Sequence sum row with no name or id.
+
+    :param repo: The mocked backup repository.
+    :type repo: BackupMondayRepository
+    '''
+
+    # Columns succeed; the page includes a backup and a footer.
+    repo.execute_query.side_effect = [
+        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
+        [{'items_page': {'cursor': None, 'items': [SAMPLE_ITEM, FOOTER_ITEM]}}],
+    ]
+
+    # The footer is not mapped as a backup.
+    records = repo.list()
+    assert [record.id for record in records] == ['111']
 
 
 # ** test: test_list_follows_cursor_until_cap

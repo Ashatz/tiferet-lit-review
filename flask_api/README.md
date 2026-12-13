@@ -58,6 +58,17 @@ Backup HTTP surface (board id is never in the URL):
 - `GET /backups/` — list backup records; optional query `project_id`
 - `GET /backups/<id>` — show one backup by monday item id
 
+Backup records map monday columns by title (case-insensitive): Name,
+Project ID, Sequence, Database (file), State (`Current` / `Superseded`),
+Checksum, Size, Catalog (file, the `projects.yml` copy), Created
+(creation-log, exposed as a unix timestamp). Missing columns are `null`.
+Series, Path, and Catalog checksum are not used. Dates are UTC unix
+seconds, never strings.
+
+Project list/show include `backup_version` (current backup Sequence, or
+`null`) and `last_backup_at` (unix timestamp, or `null`) on each catalog
+row. Phase 1 does not write those fields.
+
 CLI (from the repository root, after `pip install -e .`):
 
 ```bash

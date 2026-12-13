@@ -20,10 +20,10 @@ def test_backup_record_accepts_optional_fields_omitted():
     assert backup.id == '111'
     assert backup.name == 'default-2026-01-01'
     assert backup.project_id is None
-    assert backup.status is None
+    assert backup.sequence is None
+    assert backup.state is None
     assert backup.checksum is None
-    assert backup.catalog_checksum is None
     assert backup.size_bytes is None
     assert backup.created_at is None
-    assert backup.h5_asset_id is None
+    assert backup.database_asset_id is None
     assert backup.catalog_asset_id is None

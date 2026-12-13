@@ -97,6 +97,8 @@ def test_add_project_saves_catalog_and_creates_h5(project_service, tmp_path):
     assert result.id == PROJECT_ID
     assert result.name == PROJECT_NAME
     assert result.h5_file == h5_file
+    assert result.backup_version is None
+    assert result.last_backup_at is None
     assert (tmp_path / 'stores' / 'dissertation.h5').is_file()
 
 

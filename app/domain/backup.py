@@ -40,22 +40,22 @@ class BackupRecord(DomainObject):
         description='The lit-review catalog project id this backup belongs to.',
     )
 
-    # * attribute: status
-    status: Optional[str] = Field(
+    # * attribute: sequence
+    sequence: Optional[int] = Field(
         default=None,
-        description='The backup status label from the monday status column.',
+        description='The backup sequence number on the monday board.',
+    )
+
+    # * attribute: state
+    state: Optional[str] = Field(
+        default=None,
+        description='The backup state label (Current or Superseded).',
     )
 
     # * attribute: checksum
     checksum: Optional[str] = Field(
         default=None,
         description='The sha256 checksum of the backed-up HDF5 store.',
-    )
-
-    # * attribute: catalog_checksum
-    catalog_checksum: Optional[str] = Field(
-        default=None,
-        description='The sha256 checksum of the backed-up projects catalog.',
     )
 
     # * attribute: size_bytes
@@ -65,19 +65,19 @@ class BackupRecord(DomainObject):
     )
 
     # * attribute: created_at
-    created_at: Optional[str] = Field(
+    created_at: Optional[int] = Field(
         default=None,
-        description='The monday.com item creation timestamp (ISO-8601).',
+        description='Unix creation timestamp (UTC seconds) from the Created column.',
     )
 
-    # * attribute: h5_asset_id
-    h5_asset_id: Optional[str] = Field(
+    # * attribute: database_asset_id
+    database_asset_id: Optional[str] = Field(
         default=None,
-        description='The monday asset id of the HDF5 file, if present.',
+        description='The monday asset id of the Database (HDF5) file, if present.',
     )
 
     # * attribute: catalog_asset_id
     catalog_asset_id: Optional[str] = Field(
         default=None,
-        description='The monday asset id of the catalog file, if present.',
+        description='The monday asset id of the Catalog (projects.yml) file, if present.',
     )

@@ -72,6 +72,8 @@ class ProjectConfigRepository(ProjectService, ConfigurationRepository):
             name=DEFAULT_PROJECT_NAME,
             h5_file=DEFAULT_H5_FILE,
             created_at=int(time()),
+            backup_version=None,
+            last_backup_at=None,
         )
 
         # Persist only the default row; do not open the research-graph store.

@@ -208,6 +208,8 @@ def test_project_add_writes_catalog_and_h5(app_home):
     assert result.name == 'Paper'
     assert result.h5_file == h5_file
     assert result.created_at
+    assert result.backup_version is None
+    assert result.last_backup_at is None
     assert Path(h5_file).is_file()
 
 # ** test: test_project_list_and_show_do_not_open_store
@@ -235,6 +237,11 @@ def test_project_list_and_show_do_not_open_store(app_home):
     assert any(item.id == 'paper' for item in listed)
     assert shown.id == 'paper'
     assert shown.name == 'Paper'
+    assert shown.backup_version is None
+    assert shown.last_backup_at is None
+    listed_paper = next(item for item in listed if item.id == 'paper')
+    assert listed_paper.backup_version is None
+    assert listed_paper.last_backup_at is None
 
 # ** test: test_backup_list_does_not_require_project_id
 def test_backup_list_does_not_require_project_id():

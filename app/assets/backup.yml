@@ -1,11 +1,13 @@
 # Monday backup board mapping. Titles are matched case-insensitively.
 # MONDAY_BOARD_ID overrides board_id. Do not put API keys in this file.
+# Name is the monday item name, not a board column.
 board_id: '18439719895'
 column_titles:
   project_id: Project ID
-  status: Status
+  sequence: Sequence
+  database_asset_id: Database
+  state: State
   checksum: Checksum
-  catalog_checksum: Catalog checksum
   size_bytes: Size
-  h5_asset_id: H5 file
   catalog_asset_id: Catalog
+  created_at: Created

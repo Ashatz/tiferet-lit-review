@@ -3,6 +3,7 @@
 # *** imports
 
 # ** core
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 # ** app
@@ -57,17 +58,17 @@ class BackupMondayObject(BackupRecord, TransferObject):
             id=str(item.get('id') or ''),
             name=str(item.get('name') or ''),
             project_id=_column_text(values_by_id, column_ids.get('project_id')),
-            status=_column_text(values_by_id, column_ids.get('status')),
+            sequence=_column_int(values_by_id, column_ids.get('sequence')),
+            state=_column_text(values_by_id, column_ids.get('state')),
             checksum=_column_text(values_by_id, column_ids.get('checksum')),
-            catalog_checksum=_column_text(
-                values_by_id,
-                column_ids.get('catalog_checksum'),
-            ),
             size_bytes=_column_int(values_by_id, column_ids.get('size_bytes')),
-            created_at=_optional_str(item.get('created_at')),
-            h5_asset_id=_column_asset_id(
+            created_at=_column_unix_timestamp(
                 values_by_id,
-                column_ids.get('h5_asset_id'),
+                column_ids.get('created_at'),
+            ),
+            database_asset_id=_column_asset_id(
+                values_by_id,
+                column_ids.get('database_asset_id'),
             ),
             catalog_asset_id=_column_asset_id(
                 values_by_id,
@@ -108,6 +109,41 @@ def _optional_str(value: Any) -> Optional[str]:
         return None
     text = str(value).strip()
     return text or None
+
+
+# ** function: _unix_timestamp
+def _unix_timestamp(value: Any) -> Optional[int]:
+    '''
+    Convert a monday date value to UTC unix seconds, or None when absent.
+
+    :param value: An ISO-8601 string, unix seconds, or empty.
+    :type value: Any
+    :return: UTC seconds since epoch, or None.
+    :rtype: Optional[int]
+    '''
+
+    # Missing values stay None rather than raising.
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return int(float(text))
+    except (TypeError, ValueError):
+        pass
+    iso = text.replace('Z', '+00:00')
+    try:
+        parsed = datetime.fromisoformat(iso)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp())
 
 
 # ** function: _column_value
@@ -176,6 +212,30 @@ def _column_int(values_by_id: Dict[str, Dict[str, Any]],
         return int(float(text))
     except (TypeError, ValueError):
         return None
+
+
+# ** function: _column_unix_timestamp
+def _column_unix_timestamp(values_by_id: Dict[str, Dict[str, Any]],
+        column_id: Optional[str],
+    ) -> Optional[int]:
+    '''
+    Return UTC unix seconds from a creation-log column, or None when absent.
+
+    :param values_by_id: Column values keyed by column id.
+    :type values_by_id: Dict[str, Dict[str, Any]]
+    :param column_id: The resolved monday column id, or None.
+    :type column_id: Optional[str]
+    :return: UTC seconds since epoch, or None.
+    :rtype: Optional[int]
+    '''
+
+    # Prefer CreationLogValue.created_at, then the display text.
+    column_value = _column_value(values_by_id, column_id)
+    if not column_value:
+        return None
+    return _unix_timestamp(
+        column_value.get('created_at') or column_value.get('text'),
+    )
 
 
 # ** function: _column_asset_id

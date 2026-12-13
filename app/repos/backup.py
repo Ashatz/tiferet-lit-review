@@ -34,12 +34,13 @@ MAX_LIST_ITEMS = 500
 # ** constant: default_column_titles
 DEFAULT_COLUMN_TITLES = {
     'project_id': 'Project ID',
-    'status': 'Status',
+    'sequence': 'Sequence',
+    'database_asset_id': 'Database',
+    'state': 'State',
     'checksum': 'Checksum',
-    'catalog_checksum': 'Catalog checksum',
     'size_bytes': 'Size',
-    'h5_asset_id': 'H5 file',
     'catalog_asset_id': 'Catalog',
+    'created_at': 'Created',
 }
 
 # ** constant: monday_api_key_missing_id
@@ -64,6 +65,9 @@ COLUMN_VALUES_SELECTION = '''
                                 files {
                                     ... on FileAssetValue { asset_id }
                                 }
+                            }
+                            ... on CreationLogValue {
+                                created_at
                             }
                         }
 '''
@@ -162,6 +166,8 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
             if not page_items:
                 break
             for item in page_items:
+                if _is_footer_row(item):
+                    continue
                 records.append(BackupMondayObject.from_item(item, column_ids).map())
                 if len(records) >= MAX_LIST_ITEMS:
                     break
@@ -196,7 +202,7 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
 
         # Query the item by id and refuse rows that belong to another board.
         item = self._query_item_by_id(id)
-        if not item:
+        if not item or _is_footer_row(item):
             return None
         item_board_id = str((item.get('board') or {}).get('id') or '')
         if item_board_id != str(self.board_id):
@@ -302,7 +308,6 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
                             items {{
                                 id
                                 name
-                                created_at
                                 board {{ id }}
                                 {COLUMN_VALUES_SELECTION}
                             }}
@@ -345,7 +350,6 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
                     items (ids: $itemId) {{
                         id
                         name
-                        created_at
                         board {{ id }}
                         {COLUMN_VALUES_SELECTION}
                     }}
@@ -387,6 +391,23 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
 
 
 # *** functions
+
+# ** function: _is_footer_row
+def _is_footer_row(item: Dict[str, Any]) -> bool:
+    '''
+    Return True for a board footer/summary row with no name or id.
+
+    :param item: A monday item dict.
+    :type item: Dict[str, Any]
+    :return: True when the row should be ignored.
+    :rtype: bool
+    '''
+
+    # The Sequence sum row has no usable item identity.
+    item_id = str(item.get('id') or '').strip()
+    name = str(item.get('name') or '').strip()
+    return not item_id or not name
+
 
 # ** function: _optional_int_id
 def _optional_int_id(value: str) -> Optional[int]:
