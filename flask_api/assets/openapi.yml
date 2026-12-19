@@ -128,7 +128,10 @@ openapi:
             Optional filters: source_id; theme_count_eq, theme_count_gt,
             theme_count_gte, theme_count_lt, theme_count_lte (non-negative
             integers; unlinked citations are theme_count_eq=0). Counts are
-            distinct themes with an active linkage.
+            distinct themes with an active linkage. Default list returns
+            active citations only; include_inactive=true also returns
+            deactivated citations, each marked with is_active. Dates are
+            unix seconds.
         add:
           path: /
           methods: [POST]
@@ -144,6 +147,23 @@ openapi:
           methods: [PUT, PATCH]
           status_code: 200
           summary: Update citation
+        deactivate:
+          path: /deactivate
+          methods: [POST]
+          status_code: 200
+          summary: Deactivate citation
+          description: >
+            Deactivate a citation without deleting it. Body field id is the
+            citation identifier. Idempotent. Inactive citations stay readable
+            by GET /<id> with is_active=false.
+        activate:
+          path: /activate
+          methods: [POST]
+          status_code: 200
+          summary: Activate citation
+          description: >
+            Reactivate a deactivated citation. Body field id is the citation
+            identifier. Idempotent.
         render:
           path: /<id>/render
           methods: [POST]

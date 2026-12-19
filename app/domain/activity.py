@@ -39,6 +39,12 @@ CITATION_ADDED_ACTION = 'citation.added'
 # ** constant: citation_updated_action
 CITATION_UPDATED_ACTION = 'citation.updated'
 
+# ** constant: citation_deactivated_action
+CITATION_DEACTIVATED_ACTION = 'citation.deactivated'
+
+# ** constant: citation_activated_action
+CITATION_ACTIVATED_ACTION = 'citation.activated'
+
 # ** constant: theme_added_action
 THEME_ADDED_ACTION = 'theme.added'
 

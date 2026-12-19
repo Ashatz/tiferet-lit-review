@@ -3,7 +3,8 @@
 # *** imports
 
 # ** core
-from typing import Any, ClassVar, Dict, Optional
+from time import time
+from typing import Any, ClassVar, Dict, Optional, Type
 
 # ** infra
 import tables
@@ -27,7 +28,56 @@ from ..domain.citation import (
 class CitationAggregate(Citation, Aggregate):
     '''
     Mutable aggregate for the Citation domain object.
+
+    Deactivation is state, not deletion: deactivate/activate flip is_active
+    and stamp updated_at. Both are idempotent -- each returns False and
+    makes no change when the citation is already in the requested state.
     '''
+
+    # * method: _touch
+    def _touch(self) -> None:
+        '''
+        Stamp the last-updated unix timestamp after a real mutation.
+        '''
+
+        # Dates in this project are unix seconds, matching created_at.
+        self.set_attribute('updated_at', int(time()))
+
+    # * method: deactivate
+    def deactivate(self) -> bool:
+        '''
+        Deactivate this citation, excluding it from default list views.
+
+        :return: True if the citation was deactivated, False if already inactive.
+        :rtype: bool
+        '''
+
+        # Idempotent no-op: do not restamp an already-inactive citation.
+        if not self.is_active:
+            return False
+
+        # Flip the flag and record the mutation time.
+        self.set_attribute('is_active', False)
+        self._touch()
+        return True
+
+    # * method: activate
+    def activate(self) -> bool:
+        '''
+        Activate this citation, returning it to the default list.
+
+        :return: True if the citation was activated, False if already active.
+        :rtype: bool
+        '''
+
+        # Idempotent no-op: an already-active citation is unchanged.
+        if self.is_active:
+            return False
+
+        # Flip the flag and record the mutation time.
+        self.set_attribute('is_active', True)
+        self._touch()
+        return True
 
     # * method: update_locator
     def update_locator(self, locator: str) -> None:
@@ -40,6 +90,7 @@ class CitationAggregate(Citation, Aggregate):
 
         # Assign the new locator; validate_assignment re-validates.
         self.locator = locator
+        self._touch()
 
     # * method: update_excerpt
     def update_excerpt(self, excerpt: str) -> None:
@@ -52,6 +103,7 @@ class CitationAggregate(Citation, Aggregate):
 
         # Assign the new excerpt; validate_assignment re-validates.
         self.excerpt = excerpt
+        self._touch()
 
     # * method: update_context_note
     def update_context_note(self,
@@ -71,8 +123,10 @@ class CitationAggregate(Citation, Aggregate):
         # Apply an explicit clear or a provided note value.
         if clear:
             self.context_note = None
+            self._touch()
         elif context_note is not None:
             self.context_note = context_note
+            self._touch()
 
     # * method: update_title
     def update_title(self,
@@ -97,8 +151,10 @@ class CitationAggregate(Citation, Aggregate):
         # Apply an explicit clear or a provided, normalized title value.
         if clear:
             self.title = None
+            self._touch()
         elif title is not None:
             self.title = title if title.strip() else None
+            self._touch()
 
 
 # ** mapper: citation_table_object
@@ -120,7 +176,32 @@ class CitationTableObject(Citation, TableObject):
         'title': tables.StringCol(MAX_TITLE_BYTES),
         'type': tables.StringCol(CITATION_TYPE_COL_BYTES),
         'created_at': tables.Int64Col(),
+        'updated_at': tables.Int64Col(),
+        'is_active': tables.BoolCol(),
     }
+
+    # * method: map
+    def map(self, target: Type[Aggregate], **overrides) -> Aggregate:
+        '''
+        Map this row to a CitationAggregate, restoring an absent updated_at.
+
+        HDF5's Int64Col has no null representation, so encode_value stores
+        an absent updated_at as 0. A stored 0 is normalized back to None.
+
+        :param target: The aggregate class to construct.
+        :type target: Type[Aggregate]
+        :param overrides: Additional field overrides.
+        :type overrides: dict
+        :return: The mapped aggregate.
+        :rtype: Aggregate
+        '''
+
+        # Restore the absent-update sentinel unless the caller already supplied one.
+        if self.updated_at == 0:
+            overrides.setdefault('updated_at', None)
+
+        # Delegate to the base row-to-aggregate mapping.
+        return super().map(target, **overrides)
 
 
 # ** mapper: citation_node_object
@@ -154,7 +235,7 @@ class CitationResponse(Citation, TransferObject):
     # * attribute: _ROLES
     _ROLES: ClassVar[Dict[str, Dict[str, Any]]] = {
         'to_data': {
-            'exclude': {'created_at'},
+            'exclude': {'created_at', 'updated_at'},
         },
     }
 

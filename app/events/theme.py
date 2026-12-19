@@ -107,7 +107,7 @@ def load_active_citations(
     citations = []
     for citation_id in active_ids:
         citation = found.get(citation_id)
-        if citation is None:
+        if citation is None or not citation.is_active:
             continue
         if event is not None:
             citation = citation_for_read(
@@ -1059,7 +1059,7 @@ class ShowTheme(ThemeEvent):
         get_project_dependency = kwargs.get('get_project_dependency')
         for linkage in linkages:
             citation = citations_by_id.get(linkage.citation_id)
-            if citation is None:
+            if citation is None or not citation.is_active:
                 continue
             citation = citation_for_read(
                 self,

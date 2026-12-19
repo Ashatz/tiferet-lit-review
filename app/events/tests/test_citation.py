@@ -9,9 +9,23 @@ from unittest import mock
 
 # ** app
 from tiferet import DomainEvent
+from tiferet.assets import TiferetError
 
+from app.domain.activity import (
+    CITATION_ACTIVATED_ACTION,
+    CITATION_DEACTIVATED_ACTION,
+    CITATION_SUBJECT_TYPE,
+)
 from app.domain.citation import MAX_CONTEXT_NOTE_BYTES, MAX_EXCERPT_BYTES, MAX_TITLE_BYTES
-from app.events.citation import AddCitation, UpdateCitation
+from app.events.citation import (
+    CITATION_NOT_FOUND_ID,
+    ActivateCitation,
+    AddCitation,
+    DeactivateCitation,
+    GetCitation,
+    ShowCitation,
+    UpdateCitation,
+)
 from app.interfaces.activity import ActivityService
 from app.interfaces.citation import CitationService
 from app.interfaces.source import SourceService
@@ -435,3 +449,191 @@ def test_update_citation_overlong_excerpt_raises(citation, update_dependencies):
             excerpt=overlong_excerpt,
         )
     assert citation.excerpt == EXCERPT
+
+# ** fixture: lifecycle_dependencies
+@pytest.fixture
+def lifecycle_dependencies(citation) -> dict:
+    '''
+    Build mocked services for ActivateCitation / DeactivateCitation.
+
+    :param citation: The citation fixture.
+    :type citation: CitationAggregate
+    :return: Constructor dependencies for the lifecycle events.
+    :rtype: dict
+    '''
+
+    # Mock persistence and activity recording.
+    citation_service = mock.Mock(spec=CitationService)
+    citation_service.get.return_value = citation
+    return {
+        'citation_service': citation_service,
+        'activity_service': mock.Mock(spec=ActivityService),
+    }
+
+# ** test: test_deactivate_citation_marks_inactive_and_stamps_updated_at
+def test_deactivate_citation_marks_inactive_and_stamps_updated_at(
+        citation,
+        lifecycle_dependencies,
+    ):
+    '''
+    Deactivating an active citation flips is_active and stamps updated_at.
+
+    :param citation: The active citation fixture.
+    :type citation: CitationAggregate
+    :param lifecycle_dependencies: Mocked lifecycle-event dependencies.
+    :type lifecycle_dependencies: dict
+    '''
+
+    # Deactivate the sample citation.
+    result = DomainEvent.handle(
+        DeactivateCitation,
+        dependencies=lifecycle_dependencies,
+        id=CITATION_ID,
+    )
+
+    # The citation is inactive, saved, and recorded without deleting the row.
+    lifecycle_dependencies['citation_service'].save.assert_called_once_with(citation)
+    assert result is citation
+    assert result.is_active is False
+    assert isinstance(result.updated_at, int)
+    lifecycle_dependencies['activity_service'].record.assert_called_once()
+    (entry,), _ = lifecycle_dependencies['activity_service'].record.call_args
+    assert entry.action == CITATION_DEACTIVATED_ACTION
+    assert entry.subject_type == CITATION_SUBJECT_TYPE
+    assert entry.changed_fields == ['is_active', 'updated_at']
+
+# ** test: test_deactivate_citation_is_idempotent
+def test_deactivate_citation_is_idempotent(citation, lifecycle_dependencies):
+    '''
+    Deactivating an already-inactive citation does not restamp or raise.
+
+    :param citation: The citation fixture, deactivated for this test.
+    :type citation: CitationAggregate
+    :param lifecycle_dependencies: Mocked lifecycle-event dependencies.
+    :type lifecycle_dependencies: dict
+    '''
+
+    # The citation is already inactive at a known timestamp.
+    citation.deactivate()
+    original_updated_at = citation.updated_at
+
+    # Deactivate it again.
+    result = DomainEvent.handle(
+        DeactivateCitation,
+        dependencies=lifecycle_dependencies,
+        id=CITATION_ID,
+    )
+
+    # No save, no restamp, and no activity.
+    lifecycle_dependencies['citation_service'].save.assert_not_called()
+    lifecycle_dependencies['activity_service'].record.assert_not_called()
+    assert result is citation
+    assert result.is_active is False
+    assert result.updated_at == original_updated_at
+
+# ** test: test_activate_citation_restores_active_and_stamps_updated_at
+def test_activate_citation_restores_active_and_stamps_updated_at(
+        citation,
+        lifecycle_dependencies,
+    ):
+    '''
+    Activating an inactive citation flips is_active and stamps updated_at.
+
+    :param citation: The citation fixture, deactivated for this test.
+    :type citation: CitationAggregate
+    :param lifecycle_dependencies: Mocked lifecycle-event dependencies.
+    :type lifecycle_dependencies: dict
+    '''
+
+    # Start from an inactive citation.
+    citation.deactivate()
+
+    # Activate it.
+    result = DomainEvent.handle(
+        ActivateCitation,
+        dependencies=lifecycle_dependencies,
+        id=CITATION_ID,
+    )
+
+    # The citation is active again, saved, and recorded.
+    lifecycle_dependencies['citation_service'].save.assert_called_once_with(citation)
+    assert result is citation
+    assert result.is_active is True
+    assert isinstance(result.updated_at, int)
+    lifecycle_dependencies['activity_service'].record.assert_called_once()
+    (entry,), _ = lifecycle_dependencies['activity_service'].record.call_args
+    assert entry.action == CITATION_ACTIVATED_ACTION
+    assert entry.changed_fields == ['is_active', 'updated_at']
+
+# ** test: test_activate_citation_is_idempotent
+def test_activate_citation_is_idempotent(citation, lifecycle_dependencies):
+    '''
+    Activating an already-active citation does not restamp or raise.
+
+    :param citation: The active citation fixture.
+    :type citation: CitationAggregate
+    :param lifecycle_dependencies: Mocked lifecycle-event dependencies.
+    :type lifecycle_dependencies: dict
+    '''
+
+    # Activate an already-active citation.
+    result = DomainEvent.handle(
+        ActivateCitation,
+        dependencies=lifecycle_dependencies,
+        id=CITATION_ID,
+    )
+
+    # No save and no activity; updated_at stays absent.
+    lifecycle_dependencies['citation_service'].save.assert_not_called()
+    lifecycle_dependencies['activity_service'].record.assert_not_called()
+    assert result is citation
+    assert result.is_active is True
+    assert result.updated_at is None
+
+# ** test: test_deactivate_citation_missing_citation
+def test_deactivate_citation_missing_citation(lifecycle_dependencies):
+    '''
+    Deactivating an unknown citation raises CITATION_NOT_FOUND.
+
+    :param lifecycle_dependencies: Mocked lifecycle-event dependencies.
+    :type lifecycle_dependencies: dict
+    '''
+
+    # The store has no matching citation.
+    lifecycle_dependencies['citation_service'].get.return_value = None
+    with pytest.raises(TiferetError) as exc_info:
+        DomainEvent.handle(
+            DeactivateCitation,
+            dependencies=lifecycle_dependencies,
+            id='missing',
+        )
+    assert exc_info.value.error_code == CITATION_NOT_FOUND_ID
+
+# ** test: test_show_citation_returns_inactive_citation
+def test_show_citation_returns_inactive_citation(citation):
+    '''
+    Show by id still returns a deactivated citation, marked inactive.
+
+    :param citation: The citation fixture, deactivated for this test.
+    :type citation: CitationAggregate
+    '''
+
+    # The stored citation is inactive.
+    citation.deactivate()
+    citation_service = mock.Mock(spec=CitationService)
+    citation_service.get.return_value = citation
+
+    # Show and get by id both return the inactive row.
+    shown = DomainEvent.handle(
+        ShowCitation,
+        dependencies={'citation_service': citation_service},
+        id=CITATION_ID,
+    )
+    fetched = DomainEvent.handle(
+        GetCitation,
+        dependencies={'citation_service': citation_service},
+        id=CITATION_ID,
+    )
+    assert shown.is_active is False
+    assert fetched.is_active is False
+    assert shown.id == CITATION_ID

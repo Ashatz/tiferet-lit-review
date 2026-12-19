@@ -141,6 +141,63 @@ class Citation(DomainObject):
         description='The unix creation timestamp (UTC seconds since epoch).',
     )
 
+    # * attribute: updated_at
+    updated_at: Optional[int] = Field(
+        default=None,
+        description=(
+            'The unix timestamp of the last mutation (UTC seconds since epoch), '
+            'or None if the citation has not been changed since capture.'
+        ),
+    )
+
+    # * attribute: is_active
+    is_active: bool = Field(
+        default=True,
+        description=(
+            'Whether this citation is currently active. False means it has been '
+            'deactivated (retired) without being deleted.'
+        ),
+    )
+
+    # * method: _normalize_lifecycle (validator)
+    @model_validator(mode='before')
+    @classmethod
+    def _normalize_lifecycle(cls, values: dict) -> dict:
+        '''
+        Default a missing active flag and restore an absent updated_at.
+
+        Legacy rows have neither field. A missing or blank is_active is
+        active. A stored 0 updated_at is the HDF5 integer sentinel for
+        absent, matching other optional unix timestamps in this project.
+
+        :param values: The raw field values before construction.
+        :type values: dict
+        :return: The updated field values dict.
+        :rtype: dict
+        '''
+
+        # Only inspect a plain values dict for this construction/assignment call.
+        if not isinstance(values, dict):
+            return values
+
+        # A missing active flag is the historical default: the citation is active.
+        is_active = values.get('is_active')
+        if is_active is None or is_active == '':
+            values['is_active'] = True
+        elif isinstance(is_active, bytes):
+            decoded = is_active.decode('utf-8').rstrip('\x00').strip().lower()
+            values['is_active'] = decoded not in ('', '0', 'false', 'no')
+        elif hasattr(is_active, 'item') and not isinstance(is_active, (bool, int, str)):
+            values['is_active'] = bool(is_active.item())
+
+        # HDF5 integer columns store an absent updated_at as 0.
+        updated_at = values.get('updated_at')
+        if updated_at in (0, '0', b''):
+            values['updated_at'] = None
+
+        # Return the (possibly updated) values.
+        return values
+
     # * method: _normalize_type (validator)
     @model_validator(mode='before')
     @classmethod

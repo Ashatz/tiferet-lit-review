@@ -64,10 +64,14 @@ Workspace search and citation filters:
   `limit` (default 50, max 200). Returns grouped hits (`sources`, `citations`,
   `themes`, `abstracts`), each with `kind`, `id`, `title`, `snippet`, plus
   `limit`.
-- `GET /projects/<project_id>/citations/` — feature `citation.list` still lists
-  all citations by default; optional `source_id` and theme-count filters
-  `theme_count_eq`, `theme_count_gt`, `theme_count_gte`, `theme_count_lt`,
-  `theme_count_lte` (unlinked = `theme_count_eq=0`).
+- `GET /projects/<project_id>/citations/` — feature `citation.list` lists
+  active citations by default; optional `include_inactive=true`, `source_id`,
+  and theme-count filters `theme_count_eq`, `theme_count_gt`, `theme_count_gte`,
+  `theme_count_lt`, `theme_count_lte` (unlinked = `theme_count_eq=0`).
+- `POST /projects/<project_id>/citations/deactivate` — feature
+  `citation.deactivate`; body `id`. Does not delete the citation.
+- `POST /projects/<project_id>/citations/activate` — feature
+  `citation.activate`; body `id`.
 
 Backup records map monday columns by title (case-insensitive): Name,
 Project ID, Sequence, Database (file), State (`Current` / `Superseded`),

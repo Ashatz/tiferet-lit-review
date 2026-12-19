@@ -120,9 +120,44 @@ def test_list_citations_default_skips_linkage_lookup(dependencies, citations):
         dependencies=dependencies,
     )
 
-    # Every citation is returned and linkages are not consulted.
+    # Every active citation is returned and linkages are not consulted.
     assert result == citations
     dependencies['linkage_service'].list.assert_not_called()
+
+# ** test: test_list_citations_default_excludes_inactive
+def test_list_citations_default_excludes_inactive(dependencies, citations):
+    '''
+    Default list hides deactivated citations; include_inactive returns them.
+
+    :param dependencies: The mocked service map.
+    :type dependencies: dict
+    :param citations: The sample citations.
+    :type citations: list
+    '''
+
+    # Deactivate one stored citation.
+    citations[0].deactivate()
+
+    # Default list drops the inactive row.
+    default_result = DomainEvent.handle(
+        ListCitationsForSource,
+        dependencies=dependencies,
+    )
+    assert [citation.id for citation in default_result] == ['one-theme', 'two-themes']
+
+    # include_inactive returns the inactive row, still marked is_active=False.
+    inclusive = DomainEvent.handle(
+        ListCitationsForSource,
+        dependencies=dependencies,
+        include_inactive=True,
+    )
+    assert [citation.id for citation in inclusive] == [
+        'unlinked',
+        'one-theme',
+        'two-themes',
+    ]
+    assert inclusive[0].is_active is False
+    assert inclusive[1].is_active is True
 
 
 # ** test: test_list_citations_theme_count_eq_zero_is_unlinked

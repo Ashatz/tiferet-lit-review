@@ -43,7 +43,10 @@ python lit_review_cli.py citation list default --theme-count-eq 0
 ```
 
 - Feature `search.query` — `GET /projects/<project_id>/search/?q=`
-- Feature `citation.list` — optional `theme_count_eq` / `_gt` / `_gte` / `_lt` /
+- Feature `citation.list` — active citations by default; optional
+  `include_inactive`; optional `theme_count_eq` / `_gt` / `_gte` / `_lt` /
   `_lte` (unlinked citations: `theme_count_eq=0`)
+- Feature `citation.deactivate` / `citation.activate` — retire or restore a
+  citation without deleting it
 
 See [AGENTS.md](AGENTS.md) for the project's layer overview and runtime flow.

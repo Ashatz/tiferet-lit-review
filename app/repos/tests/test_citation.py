@@ -108,6 +108,8 @@ def narrow_current_description() -> type:
         title = tables.StringCol(256)
         type = tables.StringCol(16)
         created_at = tables.Int64Col()
+        updated_at = tables.Int64Col()
+        is_active = tables.BoolCol()
 
     return NarrowCurrentDescription
 
@@ -137,10 +139,12 @@ def write_table(repo: CitationH5Repository, description: type, rows: list) -> No
         for data in rows:
             row = table.row
             for name in table.colnames:
-                value = data.get(name, '' if name != 'created_at' else 0)
-                if name == 'created_at':
-                    row[name] = int(value or 0)
+                if name in ('created_at', 'updated_at'):
+                    row[name] = int(data.get(name) or 0)
+                elif name == 'is_active':
+                    row[name] = True if 'is_active' not in data else bool(data.get('is_active'))
                 else:
+                    value = data.get(name, '')
                     row[name] = str(value).encode('utf-8')
             row.append()
         table.flush()
@@ -379,6 +383,38 @@ def test_fresh_save_creates_sized_compressed_arrays(repo):
     assert repo.get('a-citation').title is None
     assert repo.get('a-citation').context_note is None
     assert [citation.id for citation in repo.list()] == ['z-citation', 'a-citation']
+    assert repo.get('z-citation').is_active is True
+    assert repo.get('z-citation').updated_at is None
+
+
+# ** test_int: test_deactivate_round_trips_inactive_flag_and_updated_at
+def test_deactivate_round_trips_inactive_flag_and_updated_at(repo):
+    '''
+    Deactivate persists is_active=False and a unix updated_at on the group.
+
+    :param repo: The temporary citation repository.
+    :type repo: CitationH5Repository
+    '''
+
+    # Save, deactivate, and reload.
+    citation = CitationAggregate(
+        id='lifecycle-citation',
+        source_id='source-1',
+        locator='1-1',
+        excerpt='An excerpt.',
+    )
+    repo.save(citation)
+    citation.deactivate()
+    repo.save(citation)
+
+    loaded = repo.get('lifecycle-citation')
+    assert loaded is not None
+    assert loaded.is_active is False
+    assert loaded.updated_at == citation.updated_at
+    with repo.client() as h5:
+        attrs = h5.get_node_attrs(f'{CITATIONS_NODE_PATH}/lifecycle-citation')
+        assert bool(attrs['is_active']) is False
+        assert int(attrs['updated_at']) == citation.updated_at
 
 
 # ** test_int: test_link_pointer_round_trips_in_excerpt_array

@@ -101,6 +101,8 @@ def clone_citation(citation: CitationAggregate) -> CitationAggregate:
         title=citation.title,
         type=citation.type,
         created_at=citation.created_at,
+        updated_at=citation.updated_at,
+        is_active=citation.is_active,
     )
 
 # ** function: bibliographic_identity_matches

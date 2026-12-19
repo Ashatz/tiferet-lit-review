@@ -107,6 +107,16 @@ features:
       steps:
         - name: Update Citation
           service_id: update_citation_event
+    deactivate:
+      name: Deactivate Citation
+      steps:
+        - name: Deactivate Citation
+          service_id: deactivate_citation_event
+    activate:
+      name: Activate Citation
+      steps:
+        - name: Activate Citation
+          service_id: activate_citation_event
     render:
       name: Render Citation
       steps:

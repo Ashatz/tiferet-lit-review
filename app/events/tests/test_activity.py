@@ -372,7 +372,7 @@ def test_update_citation_records_only_touched_field_names(source, citation):
     activity_service.record.assert_called_once()
     (entry,), _ = activity_service.record.call_args
     assert entry.action == CITATION_UPDATED_ACTION
-    assert entry.changed_fields == ['context_note']
+    assert entry.changed_fields == ['context_note', 'updated_at']
 
 # ** test: test_update_citation_no_op_records_nothing
 def test_update_citation_no_op_records_nothing(source, citation):

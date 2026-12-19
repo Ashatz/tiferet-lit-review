@@ -10,7 +10,13 @@ from typing import Callable, Dict, List, Optional, Set
 from tiferet import DomainEvent
 from tiferet.assets.error import COMMAND_PARAMETER_REQUIRED_ID
 
-from ..domain.activity import CITATION_ADDED_ACTION, CITATION_SUBJECT_TYPE, CITATION_UPDATED_ACTION
+from ..domain.activity import (
+    CITATION_ACTIVATED_ACTION,
+    CITATION_ADDED_ACTION,
+    CITATION_DEACTIVATED_ACTION,
+    CITATION_SUBJECT_TYPE,
+    CITATION_UPDATED_ACTION,
+)
 from ..domain.citation import (
     ALLOWED_CITATION_TYPES,
     CITATION_TYPE_DEFAULT,
@@ -187,6 +193,8 @@ def citation_for_read(
         title=citation.title,
         type=CITATION_TYPE_DEFAULT,
         created_at=citation.created_at,
+        updated_at=citation.updated_at,
+        is_active=citation.is_active,
     )
 
 # ** function: source_for_read
@@ -530,6 +538,8 @@ class ShowCitation(CitationEvent):
             title=display.title,
             type=CITATION_TYPE_LINK,
             created_at=display.created_at,
+            updated_at=display.updated_at,
+            is_active=display.is_active,
         )
 
 # ** event: list_citations_for_source
@@ -569,6 +579,7 @@ class ListCitationsForSource(CitationEvent):
             theme_count_gte: Optional[object] = None,
             theme_count_lt: Optional[object] = None,
             theme_count_lte: Optional[object] = None,
+            include_inactive: object = False,
             **kwargs,
         ) -> List[CitationAggregate]:
         '''
@@ -576,7 +587,9 @@ class ListCitationsForSource(CitationEvent):
 
         List stays metadata-light: stored rows including type and pointer
         excerpt, without resolving origin stores. Theme counts are the number
-        of distinct themes with an active linkage to each citation.
+        of distinct themes with an active linkage to each citation. Default
+        list returns active citations only; pass include_inactive=True to
+        also return deactivated citations, each still marked with is_active.
 
         :param source_id: Optional source identifier to filter citations by.
         :type source_id: Optional[str]
@@ -590,6 +603,8 @@ class ListCitationsForSource(CitationEvent):
         :type theme_count_lt: Optional[object]
         :param theme_count_lte: Keep citations with active theme count at most this.
         :type theme_count_lte: Optional[object]
+        :param include_inactive: When True, also return deactivated citations.
+        :type include_inactive: object
         :param kwargs: Additional keyword arguments.
         :type kwargs: dict
         :return: The matching citations, in insertion order.
@@ -612,7 +627,11 @@ class ListCitationsForSource(CitationEvent):
         else:
             citations = self.citation_service.list()
 
-        # With no theme-count filters, preserve the previous list behavior.
+        # Default list is active-only, matching retired linkages on theme show.
+        if not _is_truthy_flag(include_inactive):
+            citations = [citation for citation in citations if citation.is_active]
+
+        # With no theme-count filters, return the active (or inclusive) set.
         if not filters:
             return citations
 
@@ -625,6 +644,29 @@ class ListCitationsForSource(CitationEvent):
                 filters,
             )
         ]
+
+
+# ** function: _is_truthy_flag
+def _is_truthy_flag(value: object) -> bool:
+    '''
+    Whether a CLI or HTTP flag should be treated as true.
+
+    :param value: The raw flag value.
+    :type value: object
+    :return: True for boolean True and common truthy strings.
+    :rtype: bool
+    '''
+
+    # Native bools from CLI type: bool pass through.
+    if isinstance(value, bool):
+        return value
+
+    # Query strings arrive as text.
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+    # Absent or other values stay false.
+    return False
 
 
 # ** function: _parse_non_negative_int_filter
@@ -924,6 +966,7 @@ class UpdateCitation(CitationEvent):
         if clear_title or title is not None:
             changed_fields.append('title')
         if changed_fields:
+            changed_fields.append('updated_at')
             record_activity(self.activity_service, ActivityAggregate(
                 action=CITATION_UPDATED_ACTION,
                 subject_type=CITATION_SUBJECT_TYPE,
@@ -932,4 +975,153 @@ class UpdateCitation(CitationEvent):
             ))
 
         # Return the updated citation.
+        return citation
+
+# ** event: deactivate_citation
+class DeactivateCitation(CitationEvent):
+    '''
+    Deactivate a Citation without deleting it.
+
+    Deactivation is state, not deletion: an inactive citation stays readable
+    by id and can be activated again. Idempotent: deactivating an already
+    inactive citation neither restamps updated_at nor raises.
+    '''
+
+    # * attribute: activity_service
+    activity_service: ActivityService
+
+    # * init
+    def __init__(self,
+            citation_service: CitationService,
+            activity_service: ActivityService,
+        ) -> None:
+        '''
+        Initialize the DeactivateCitation event.
+
+        :param citation_service: The citation service dependency.
+        :type citation_service: CitationService
+        :param activity_service: The activity service dependency.
+        :type activity_service: ActivityService
+        '''
+
+        # Initialize the shared citation service dependency.
+        super().__init__(citation_service)
+
+        # Set the activity service dependency.
+        self.activity_service = activity_service
+
+    # * method: execute
+    @DomainEvent.parameters_required(['id'])
+    def execute(self, id: str, **kwargs) -> CitationAggregate:
+        '''
+        Deactivate a citation by ID.
+
+        :param id: The citation identifier.
+        :type id: str
+        :param kwargs: Additional keyword arguments.
+        :type kwargs: dict
+        :return: The citation after deactivation (unchanged if already inactive).
+        :rtype: CitationAggregate
+        '''
+
+        # Retrieve the citation and verify it exists.
+        citation = self.citation_service.get(id)
+        self.verify(
+            citation is not None,
+            CITATION_NOT_FOUND_ID,
+            message=f'Citation not found: {id}.',
+            id=id,
+        )
+
+        # Idempotent: an already-inactive citation is returned unchanged.
+        deactivated = citation.deactivate()
+        if not deactivated:
+            return citation
+
+        # Persist the inactive citation.
+        self.citation_service.save(citation)
+
+        # Only a real state change reaches here.
+        record_activity(self.activity_service, ActivityAggregate(
+            action=CITATION_DEACTIVATED_ACTION,
+            subject_type=CITATION_SUBJECT_TYPE,
+            subject_id=citation.id,
+            changed_fields=['is_active', 'updated_at'],
+        ))
+
+        # Return the deactivated citation.
+        return citation
+
+# ** event: activate_citation
+class ActivateCitation(CitationEvent):
+    '''
+    Activate a previously deactivated Citation.
+
+    Deactivation is reversible. Idempotent: activating an already-active
+    citation neither restamps updated_at nor raises.
+    '''
+
+    # * attribute: activity_service
+    activity_service: ActivityService
+
+    # * init
+    def __init__(self,
+            citation_service: CitationService,
+            activity_service: ActivityService,
+        ) -> None:
+        '''
+        Initialize the ActivateCitation event.
+
+        :param citation_service: The citation service dependency.
+        :type citation_service: CitationService
+        :param activity_service: The activity service dependency.
+        :type activity_service: ActivityService
+        '''
+
+        # Initialize the shared citation service dependency.
+        super().__init__(citation_service)
+
+        # Set the activity service dependency.
+        self.activity_service = activity_service
+
+    # * method: execute
+    @DomainEvent.parameters_required(['id'])
+    def execute(self, id: str, **kwargs) -> CitationAggregate:
+        '''
+        Activate a citation by ID.
+
+        :param id: The citation identifier.
+        :type id: str
+        :param kwargs: Additional keyword arguments.
+        :type kwargs: dict
+        :return: The citation after activation (unchanged if already active).
+        :rtype: CitationAggregate
+        '''
+
+        # Retrieve the citation and verify it exists.
+        citation = self.citation_service.get(id)
+        self.verify(
+            citation is not None,
+            CITATION_NOT_FOUND_ID,
+            message=f'Citation not found: {id}.',
+            id=id,
+        )
+
+        # Idempotent: an already-active citation is returned unchanged.
+        activated = citation.activate()
+        if not activated:
+            return citation
+
+        # Persist the active citation.
+        self.citation_service.save(citation)
+
+        # Only a real state change reaches here.
+        record_activity(self.activity_service, ActivityAggregate(
+            action=CITATION_ACTIVATED_ACTION,
+            subject_type=CITATION_SUBJECT_TYPE,
+            subject_id=citation.id,
+            changed_fields=['is_active', 'updated_at'],
+        ))
+
+        # Return the activated citation.
         return citation

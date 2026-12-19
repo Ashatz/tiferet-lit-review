@@ -84,6 +84,12 @@ services:
   update_citation_event:
     module_path: app.events.citation
     class_name: UpdateCitation
+  deactivate_citation_event:
+    module_path: app.events.citation
+    class_name: DeactivateCitation
+  activate_citation_event:
+    module_path: app.events.citation
+    class_name: ActivateCitation
   copy_citation_event:
     module_path: app.events.transfer
     class_name: CopyCitation

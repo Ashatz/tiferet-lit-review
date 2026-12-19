@@ -109,21 +109,30 @@ bulk or `--with-citations` flags.
 |---|---|
 | `citation.add` | `POST /projects/<project_id>/citations/` |
 | `citation.list` | `GET /projects/<project_id>/citations/` |
+| `citation.show` | `GET /projects/<project_id>/citations/<id>` |
 | `citation.update` | `PUT` or `PATCH /projects/<project_id>/citations/<id>` |
+| `citation.deactivate` | `POST /projects/<project_id>/citations/deactivate` |
+| `citation.activate` | `POST /projects/<project_id>/citations/activate` |
 
 `citation.add` body fields match the event: required `excerpt`; for default
 type also `source_id` and `locator`; optional `type`, `context_note`,
-`title`.
+`title`. New citations are `is_active=true`. Dates (`created_at`,
+`updated_at`) are unix seconds; `updated_at` is null until the first mutation.
 
 `citation.list` optional query params (from OpenAPI / `ListCitations`):
 
 | Param | Notes |
 |---|---|
 | `source_id` | Filter to one parent source |
+| `include_inactive` | `true` also returns deactivated citations |
 | `theme_count_eq` | Exact active theme count; **`0` = unlinked** |
 | `theme_count_gt` | Greater than |
 | `theme_count_gte` | At least |
 | `theme_count_lte` / `theme_count_lt` | At most / less than |
+
+Default list returns **active** citations only. Inactive rows stay readable
+by `citation.show` and are marked `is_active=false`. Deactivate / activate
+take body `{"id": "<citation_id>"}` and do not delete the citation.
 
 Counts are distinct themes with an **active** linkage (retired linkages do
 not count). Values must be non-negative integers; invalid →
@@ -174,7 +183,7 @@ python lit_review_cli.py <group> <command> [flags]
 Store commands take a leading positional `project_id`. Groups this skill may
 use: `project list|show|add`, `backup list [--project-id]`,
 `source add|list|update|attach|download|copy|move`,
-`citation add|list|update|render|copy|move`,
+`citation add|list|show|update|deactivate|activate|render|copy|move`,
 `theme add|list|link|update|synthesize|show` (writes via theme skill).
 
 ### CLI `source add` flags
@@ -192,7 +201,8 @@ use: `project list|show|add`, `backup list [--project-id]`,
 
 `--theme-count-eq`, `--theme-count-gt`, `--theme-count-gte`,
 `--theme-count-lt`, `--theme-count-lte` (same semantics as HTTP; `0` = unlinked).
-Optional `-s` / `--source-id`.
+Optional `-s` / `--source-id`. Default list is active-only; `--include-inactive`
+also returns deactivated citations.
 
 ### Source and citation copy / move
 
@@ -385,6 +395,8 @@ Then offer theme linking via `tiferet-lit-review-theme`.
 - Bibliographic fields came from the material or the researcher, never invented.
 - Citation photos: plain text → excerpt; italic/cursive → `context_note`.
 - Theme-count filters used shipped query names; unlinked = `theme_count_eq=0`.
+- Default citation list treated as active-only; inactive citations distinguished
+  by `is_active=false`; deactivate/activate used only when the researcher asks.
 - Backup questions used `GET /backups/` (list); no invented backup write APIs.
 - Project `backup_version` / `last_backup_at` treated as unix-or-null metadata.
 - No theme link without confirmation; no Abstract/Outline/Paper from this skill.

@@ -171,6 +171,11 @@ def aggregate_from_table_row(row: Dict[str, Any]) -> CitationAggregate:
         'excerpt': stripped_text(row.get('excerpt')),
         'created_at': int(row.get('created_at') or 0),
     }
+    if 'updated_at' in row:
+        updated_at = int(row.get('updated_at') or 0)
+        data['updated_at'] = None if updated_at == 0 else updated_at
+    if 'is_active' in row:
+        data['is_active'] = bool(row.get('is_active'))
     if 'context_note' in row:
         data['context_note'] = stripped_text(row.get('context_note'))
     title = stripped_text(row.get('title')) if 'title' in row else ''
@@ -553,10 +558,12 @@ class CitationH5Repository(CitationService, H5Repository):
         for name, value in attrs.items():
             h5.set_node_attr(path, name, value)
 
-        # A cleared title must not remain from an earlier save.
+        # A cleared title or never-updated stamp must not remain from an earlier save.
         node = h5.h5file.get_node(path)
         if citation.title is None and 'title' in node._v_attrs:
             del node._v_attrs.title
+        if citation.updated_at is None and 'updated_at' in node._v_attrs:
+            del node._v_attrs.updated_at
 
     # * method: _write_one_group
     def _write_one_group(self,
@@ -775,6 +782,8 @@ class CitationH5Repository(CitationService, H5Repository):
             'context_note': actual.context_note == expected.context_note,
             'title': actual.title == expected.title,
             'created_at': actual.created_at == expected.created_at,
+            'updated_at': actual.updated_at == expected.updated_at,
+            'is_active': actual.is_active == expected.is_active,
         }
         for field_name, matched in checks.items():
             if matched:

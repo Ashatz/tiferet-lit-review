@@ -264,6 +264,10 @@ cli:
             type: int
             required: false
             description: "Keep citations with active theme count at most this."
+          - name_or_flags: ["--include-inactive"]
+            type: bool
+            required: false
+            description: "Also list deactivated citations, each marked with is_active."
       show:
         name: Show Citation
         key: show
@@ -298,6 +302,24 @@ cli:
             type: bool
             required: false
             description: "Clear the citation title."
+      deactivate:
+        name: Deactivate Citation
+        key: deactivate
+        group_key: citation
+        args:
+          - name_or_flags: ["project_id"]
+            description: "The project identifier of the research store."
+          - name_or_flags: ["id"]
+            description: "The citation identifier to deactivate."
+      activate:
+        name: Activate Citation
+        key: activate
+        group_key: citation
+        args:
+          - name_or_flags: ["project_id"]
+            description: "The project identifier of the research store."
+          - name_or_flags: ["id"]
+            description: "The citation identifier to activate."
       render:
         name: Render Citation
         key: render

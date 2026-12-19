@@ -344,11 +344,14 @@ def _search_citations(citations: Iterable[CitationAggregate],
     :rtype: List[SearchHitAggregate]
     '''
 
-    # Scan citations until the per-kind cap is filled.
+    # Scan citations until the per-kind cap is filled. Inactive citations
+    # stay out of default discovery, matching citation.list.
     hits: List[SearchHitAggregate] = []
     for citation in citations:
         if len(hits) >= limit:
             break
+        if not citation.is_active:
+            continue
         matched = _first_match(
             [
                 citation.title,
