@@ -69,6 +69,8 @@ Each hit has:
 3. Present grouped hits; do not invent entities that were not returned.
 4. For capture or theme work after a hit, hand off to
    `tiferet-lit-review-ingest` or `tiferet-lit-review-theme`.
+5. To list full theme rows by keyword (id, name, synthesized description),
+   use `theme.list` with `?search=` rather than this workspace search.
 
 ### Examples
 

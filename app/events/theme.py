@@ -121,6 +121,27 @@ def load_active_citations(
     # Return the active-only citation set, newest-linkage-first.
     return citations
 
+# ** function: theme_matches_search
+def theme_matches_search(theme: Theme, needle: str) -> bool:
+    '''
+    Whether a theme's id, name, or synthesized description contains needle.
+
+    Matching is case-insensitive substring search. Empty fields are skipped.
+
+    :param theme: The theme to inspect.
+    :type theme: Theme
+    :param needle: The lowercased search text.
+    :type needle: str
+    :return: True when any searchable field contains needle.
+    :rtype: bool
+    '''
+
+    # Walk the theme-list search fields in a stable order.
+    for field in (theme.id, theme.name, theme.synthesized_description):
+        if field and needle in str(field).lower():
+            return True
+    return False
+
 # *** events
 
 # ** event: theme_event
@@ -246,16 +267,26 @@ class GetTheme(ThemeEvent):
 # ** event: list_themes
 class ListThemes(ThemeEvent):
     '''
-    List all themes.
+    List themes, optionally filtered by exact name or a keyword search.
     '''
 
     # * method: execute
-    def execute(self, name: Optional[str] = None, **kwargs) -> List[Theme]:
+    def execute(self,
+            name: Optional[str] = None,
+            search: Optional[str] = None,
+            **kwargs,
+        ) -> List[Theme]:
         '''
-        List themes, optionally filtered by name.
+        List themes, optionally filtered by name and/or a search query.
+
+        Omitting search (or passing a blank value) keeps the current list
+        behavior. A non-empty search keeps themes whose id, name, or
+        synthesized description contains the query, case-insensitively.
 
         :param name: Optional theme name to match exactly.
         :type name: Optional[str]
+        :param search: Optional keyword matching id, name, or description.
+        :type search: Optional[str]
         :param kwargs: Additional keyword arguments.
         :type kwargs: dict
         :return: The matching themes.
@@ -263,7 +294,18 @@ class ListThemes(ThemeEvent):
         '''
 
         # Return themes from the service, applying the optional name filter.
-        return self.theme_service.list(name=name)
+        themes = self.theme_service.list(name=name)
+
+        # Blank or omitted search leaves the unfiltered list unchanged.
+        needle = '' if search is None else str(search).strip().lower()
+        if not needle:
+            return themes
+
+        # Keep themes whose id, name, or synthesized description matches.
+        return [
+            theme for theme in themes
+            if theme_matches_search(theme, needle)
+        ]
 
 # ** event: list_linkages_for_theme
 class ListLinkagesForTheme(DomainEvent):

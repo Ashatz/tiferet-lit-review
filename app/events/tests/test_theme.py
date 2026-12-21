@@ -18,6 +18,7 @@ from app.events.theme import (
     LINKAGE_NOT_FOUND_ID,
     THEME_NOT_FOUND_ID,
     LinkCitationToTheme,
+    ListThemes,
     ReinstateLinkage,
     ResynthesizeTheme,
     RetireLinkage,
@@ -1064,6 +1065,114 @@ def test_resynthesize_theme_reloads_linkages(theme, citation, linkage):
     theme_synthesis_service.synthesize.assert_called_once_with(theme, [citation])
     theme_service.save.assert_called_once_with(theme)
     assert result.synthesized_description == SYNTHESIZED_DESCRIPTION
+
+# ** test: test_list_themes_without_search_returns_all
+def test_list_themes_without_search_returns_all():
+    '''
+    Omitting search keeps the current unfiltered theme list.
+    '''
+
+    # Two themes with distinct ids, names, and descriptions.
+    themes = [
+        ThemeAggregate(
+            id='situated-expertise',
+            name='Situated expertise',
+            synthesized_description='Expertise is enacted in review.',
+        ),
+        ThemeAggregate(
+            id='operational-image',
+            name='Operational image',
+            synthesized_description='A machine designed from an operational image.',
+        ),
+    ]
+    theme_service = mock.Mock(spec=ThemeService)
+    theme_service.list.return_value = list(themes)
+
+    # List with search omitted, and again with a blank search.
+    omitted = DomainEvent.handle(
+        ListThemes,
+        dependencies={'theme_service': theme_service},
+    )
+    blank = DomainEvent.handle(
+        ListThemes,
+        dependencies={'theme_service': theme_service},
+        search='   ',
+    )
+
+    # Both calls return every theme and still pass the optional name filter.
+    assert omitted == themes
+    assert blank == themes
+    theme_service.list.assert_called_with(name=None)
+
+# ** test: test_list_themes_search_matches_id_name_and_description
+def test_list_themes_search_matches_id_name_and_description():
+    '''
+    Search keeps themes whose id, name, or synthesized description matches.
+    '''
+
+    # One theme matches on each searchable field; one matches none.
+    by_id = ThemeAggregate(
+        id='mlir-dialects',
+        name='Compiler lowering',
+        synthesized_description='Lowering stays in the dialect.',
+    )
+    by_name = ThemeAggregate(
+        id='theme-b',
+        name='MLIR is a compiler IR',
+        synthesized_description='Unrelated narrative.',
+    )
+    by_description = ThemeAggregate(
+        id='theme-c',
+        name='Pattern language',
+        synthesized_description='The mlir pipeline is the unit of reuse.',
+    )
+    unmatched = ThemeAggregate(
+        id='theme-d',
+        name='Situated expertise',
+        synthesized_description='Expertise is enacted in review.',
+    )
+    theme_service = mock.Mock(spec=ThemeService)
+    theme_service.list.return_value = [by_id, by_name, by_description, unmatched]
+
+    # Case-insensitive keyword search over the three theme fields.
+    result = DomainEvent.handle(
+        ListThemes,
+        dependencies={'theme_service': theme_service},
+        search='MLIR',
+    )
+
+    # Id, name, and description hits stay; the unmatched theme is dropped.
+    assert [theme.id for theme in result] == [
+        'mlir-dialects',
+        'theme-b',
+        'theme-c',
+    ]
+
+# ** test: test_list_themes_search_with_no_match_returns_empty
+def test_list_themes_search_with_no_match_returns_empty():
+    '''
+    A search that matches no theme field returns an empty list.
+    '''
+
+    # A single theme that does not contain the query.
+    theme_service = mock.Mock(spec=ThemeService)
+    theme_service.list.return_value = [
+        ThemeAggregate(
+            id='situated-expertise',
+            name='Situated expertise',
+            synthesized_description='Expertise is enacted in review.',
+        ),
+    ]
+
+    # Search for a keyword absent from id, name, and description.
+    result = DomainEvent.handle(
+        ListThemes,
+        dependencies={'theme_service': theme_service},
+        search='operational-image',
+    )
+
+    # No theme rows are returned.
+    assert result == []
 
 # ** test: test_resynthesize_theme_missing_theme
 def test_resynthesize_theme_missing_theme():

@@ -374,6 +374,9 @@ cli:
         args:
           - name_or_flags: ["project_id"]
             description: "The project identifier of the research store."
+          - name_or_flags: ["--search"]
+            required: false
+            description: "Case-insensitive keyword matching theme id, name, or synthesized description."
       link:
         name: Link Citation To Theme
         key: link

@@ -187,6 +187,10 @@ openapi:
           methods: [GET]
           status_code: 200
           summary: List themes
+          description: >
+            Lists themes in the project. Optional query param search is a
+            case-insensitive keyword matching theme id, name, or
+            synthesized_description. Omit search to return every theme.
         add:
           path: /
           methods: [POST]

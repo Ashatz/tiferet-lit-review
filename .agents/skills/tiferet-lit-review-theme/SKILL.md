@@ -38,7 +38,7 @@ Derive routes from `flask_api/assets/openapi.yml` and
 
 | Feature | HTTP |
 |---|---|
-| `theme.list` | `GET /projects/<project_id>/themes/` |
+| `theme.list` | `GET /projects/<project_id>/themes/` (optional `?search=`) |
 | `theme.add` | `POST /projects/<project_id>/themes/` |
 | `theme.show` | `GET /projects/<project_id>/themes/<id>` |
 | `theme.update` | `PUT` or `PATCH /projects/<project_id>/themes/<id>` |
@@ -86,7 +86,7 @@ delete. `theme retire` remains the unlinking mechanism.
 | Command | Flags | What it does |
 |---|---|---|
 | `theme add` | positional `project_id`, `-n` / `--name` (required) | Create a theme. `id` is a slug of the name, or a UUID if that slug already exists. Synthesis starts empty. |
-| `theme list` | positional `project_id` | List themes (name, id, linkage_count, retired_linkage_count, current description). |
+| `theme list` | positional `project_id`, optional `--search` | List themes (name, id, linkage_count, retired_linkage_count, current description). `--search` keeps themes whose id, name, or synthesized description contains the keyword. Omit `--search` to list every theme. |
 | `theme link` | positional `project_id`, `-c` / `--citation-id`, `-t` / `--theme-id`, optional `-s` / `--include-synthesis` | Attach a citation. Default is structural only: new linkage + `linkage_count`, description unchanged. `-s` also re-synthesizes from the **active** linkage set. Re-linking the same pair is idempotent (no second row, no count change), but `-s` on an existing pair still re-synthesizes from the current active set. |
 | `theme update` | positional `project_id`, positional `id`, optional `-n` / `--name`, `-d` / `--description` | Editorial write. `-d` sets `synthesized_description` to the exact text, including with zero citations. |
 | `theme synthesize` | positional `project_id`, positional `id` | Reload the theme's active linkages and run the injected synthesizer. |
@@ -179,8 +179,12 @@ against the themes already in the store before proposing a link.
 ```bash
 curl -s -H 'ngrok-skip-browser-warning: 1' \
   "https://fragility-clerk-decoy.ngrok-free.dev/projects/${PROJECT_ID}/themes/"
+# keyword search over theme id, name, and synthesized description:
+curl -s -H 'ngrok-skip-browser-warning: 1' \
+  "https://fragility-clerk-decoy.ngrok-free.dev/projects/${PROJECT_ID}/themes/?search=expertise"
 # or:
 python lit_review_cli.py theme list PROJECT_ID
+python lit_review_cli.py theme list PROJECT_ID --search expertise
 ```
 
 Read the excerpt and context note, not the title alone. Compare them with
@@ -367,6 +371,8 @@ Re-running the first `theme link` must not increase `linkage_count`.
 - A weak fit was not forced onto an existing theme. A possible new theme was
   named and left uncreated until the researcher agreed.
 - `theme list` was consulted before creating a near-duplicate theme.
+- Theme keyword lookup used `theme.list` with `search` / `--search` when a
+  full theme row was needed; workspace `search.query` remains the grouped-hit search.
 - Every `theme link` waited on researcher confirmation.
 - A recommended weight named the mapping, the integer, and why. It was not
   written before the linkage existed.
