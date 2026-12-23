@@ -1,9 +1,15 @@
 # Monday backup board mapping. Titles are matched case-insensitively.
 # MONDAY_BOARD_ID overrides board_id. Do not put API keys in this file.
-# Name is the monday item name, not a board column.
+# Name is the monday item name ({stem}.{sequence}.h5), not a board column.
+# Live Store Backups columns: Project store, Series, Path, Sequence,
+# Database, State, Created. Older titles remain mapped when present.
 board_id: '18439719895'
+backup_dir: .backup
 column_titles:
   project_id: Project ID
+  project_store: Project store
+  series: Series
+  path: Path
   sequence: Sequence
   database_asset_id: Database
   state: State

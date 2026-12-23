@@ -24,6 +24,12 @@ services:
   get_backup_event:
     module_path: app.events.backup
     class_name: GetBackup
+  save_backup_event:
+    module_path: app.events.backup
+    class_name: SaveBackup
+  upload_backup_event:
+    module_path: app.events.backup
+    class_name: UploadBackup
   activity_service:
     module_path: app.repos.activity
     class_name: ActivityH5Repository

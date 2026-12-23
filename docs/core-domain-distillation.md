@@ -244,6 +244,24 @@ same way. Retired linkages stay on that path: they no longer feed synthesis,
 but they still resolve to a real citation and a real source, so the record of
 what once supported a theme survives.
 
+**Backup** — a catalog record of one saved snapshot of a project's HDF5
+research store. Backup is not a research-graph noun: it does not live in the
+HDF5 file and it does not participate in sources, citations, themes, or
+papers. A **local backup** is the file `.backup/{stem}.{sequence}.h5`. A
+**monday backup** is the Store Backups board item whose Name is that
+filename, whose Project store is the catalog project name, whose Series and
+Path name the local series, and whose Database column holds the uploaded
+HDF5 file. State is `Current` or `Superseded`. Sequence is per store stem.
+
+**Save backup** — copy the live project store into the next unused local
+sequence. Save does not require monday. It never overwrites an existing
+`.backup` file.
+
+**Upload backup** — send a local snapshot to monday: create the board item,
+upload the HDF5 file to Database, mark earlier Current rows for that project
+Superseded, and record the catalog `backup_version` / `last_backup_at`.
+Upload may save first when no local path is supplied.
+
 ## 4. What the domain reads / operates on
 
 The domain operates on bibliographic data about a source, on citation text
@@ -540,6 +558,33 @@ later event; when a paper is published, that appearance can become a Source.
 **Agnostic** in mechanism. Style selection affects how Paper Citations render,
 not what a section *is*.
 
+### 5.10 Saving and uploading a backup
+
+*Snapshot a project's HDF5 store locally, then optionally upload that
+snapshot to the monday Store Backups board.*
+
+Events: `SaveBackup`, `UploadBackup`, beside the existing `ListBackups` /
+`GetBackup` catalog reads.
+
+- `SaveBackup` looks up the catalog Project, copies `h5_file` to
+  `.backup/{stem}.{sequence}.h5` with the next unused sequence, never
+  overwrites, and writes `backup_version` and `last_backup_at` on the
+  catalog row. Sequence considers local files, the catalog pointer, and —
+  when `MONDAY_API_KEY` is set — Sequence values already on the board.
+- `UploadBackup` uses a supplied local path or saves first, then creates a
+  monday item named `{stem}.{sequence}.h5`, writes Project store / Series /
+  Path / Sequence / State=`Current`, uploads the HDF5 file to Database, and
+  marks earlier Current rows for that project `Superseded`. Upload requires
+  `MONDAY_API_KEY`. tiferet-monday has no file-upload helper; the monday
+  backup repository owns create, column writes, and multipart
+  `add_file_to_column`.
+
+List and show stay catalog reads. Board id is never a caller argument.
+Restore, verify, and prune are not this step.
+
+**Fully agnostic** with respect to source medium and citation style: a
+backup copies the store bytes; it does not interpret them.
+
 ## 6. How the behaviors compose
 
 Feature workflows are declared as ordered steps rather than hard-coded call
@@ -563,6 +608,10 @@ order (`app/assets/feature.yml`). The intended composition is:
   themes on those slots (no prose, no synthesizer).
 - **open-paper** — create a Paper from an outline; draft each section's
   content and context.
+- **save-backup** — copy a project's HDF5 store into the local `.backup`
+  series.
+- **upload-backup** — upload a local snapshot to the monday Store Backups
+  board (saving first when needed).
 
 Capture, attach, and cite form the "reading loop." Theme
 link/retire/synthesize is the idea loop — the one loop that is expected to
@@ -776,7 +825,9 @@ forming and refining linkages between citations and themes
 optional relevancy weight on that mapping),
 composing an abstract from a selection of themes, rendering citations in a
 requested style, assembling an outline of named slots, and opening a Paper
-whose sections hold drafted content, context, and theme membership.
+whose sections hold drafted content, context, and theme membership, and
+saving or uploading a project-store backup as a catalog snapshot of that
+HDF5 file.
 
 **Outside the domain:**
 - Extracting text from a PDF, transcribing a book, parsing a presentation deck,
@@ -795,6 +846,9 @@ whose sections hold drafted content, context, and theme membership.
 - Generic knowledge-base document/section types, HDF5 array I/O, and the
   shared store — infrastructure. A Paper may persist *through* those types;
   they are not ubiquitous-language nouns.
+- monday.com transport, API keys, and multipart file upload — infrastructure
+  the backup repository depends on. The domain names Backup, save, and
+  upload; it does not own GraphQL or board ids.
 
 ## 10. Where this leads
 

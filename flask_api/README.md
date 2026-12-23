@@ -50,13 +50,17 @@ Optional env:
 - `FLASK_HOST` (default `0.0.0.0`)
 - `FLASK_PORT` (default `8888`)
 - `FLASK_DEBUG` (`1` to enable debug)
-- `MONDAY_API_KEY` (required for backup list/show; never commit this value)
+- `MONDAY_API_KEY` (required for backup list/show/upload; never commit this value).
+  Backup save writes a local `.backup` snapshot and does not need the key.
 - `MONDAY_BOARD_ID` (optional; defaults to `18439719895`, the Store Backups board)
 
 Backup HTTP surface (board id is never in the URL):
 
 - `GET /backups/` — list backup records; optional query `project_id`
 - `GET /backups/<id>` — show one backup by monday item id
+- `POST /backups/save` — save a local snapshot; JSON body `project_id`
+- `POST /backups/upload` — upload a snapshot to monday; JSON body
+  `project_id` and optional `path` (saves first when `path` is omitted)
 
 Workspace search and citation filters:
 
@@ -74,15 +78,18 @@ Workspace search and citation filters:
   `citation.activate`; body `id`.
 
 Backup records map monday columns by title (case-insensitive): Name,
-Project ID, Sequence, Database (file), State (`Current` / `Superseded`),
-Checksum, Size, Catalog (file, the `projects.yml` copy), Created
-(creation-log, exposed as a unix timestamp). Missing columns are `null`.
-Series, Path, and Catalog checksum are not used. Dates are UTC unix
-seconds, never strings.
+Project store, Series, Path, Sequence, Database (file), State (`Current` /
+`Superseded`), Created (creation-log, exposed as a unix timestamp). Optional
+titles Project ID, Checksum, Size, and Catalog are mapped when present.
+Missing columns are `null`. Dates are UTC unix seconds, never strings.
+
+Save copies the project's HDF5 store to `.backup/{stem}.{sequence}.h5`
+without overwriting. Upload creates a monday item for that snapshot and
+posts the file to Database.
 
 Project list/show include `backup_version` (current backup Sequence, or
 `null`) and `last_backup_at` (unix timestamp, or `null`) on each catalog
-row. Phase 1 does not write those fields.
+row. Save and upload write those fields.
 
 CLI (from the repository root, after `pip install -e .`):
 
@@ -90,6 +97,8 @@ CLI (from the repository root, after `pip install -e .`):
 python lit_review_cli.py backup list
 python lit_review_cli.py backup list --project-id default
 python lit_review_cli.py backup show 1234567890
+python lit_review_cli.py backup save --project-id default
+python lit_review_cli.py backup upload --project-id default
 python lit_review_cli.py search query default -q mlir
 python lit_review_cli.py citation list default --theme-count-eq 0
 ```
@@ -99,6 +108,9 @@ python lit_review_cli.py citation list default --theme-count-eq 0
 ```bash
 curl -s http://127.0.0.1:8888/projects/
 curl -s http://127.0.0.1:8888/backups/
+curl -s -X POST http://127.0.0.1:8888/backups/save \
+  -H 'Content-Type: application/json' \
+  -d '{"project_id":"default"}'
 curl -s 'http://127.0.0.1:8888/projects/default/search/?q=mlir'
 curl -s 'http://127.0.0.1:8888/projects/default/citations/?theme_count_eq=0'
 curl -s http://127.0.0.1:8888/docs/openapi.json | head

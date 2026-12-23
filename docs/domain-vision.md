@@ -167,6 +167,14 @@ the domain itself. It *does* hold a source's associated file, name it for
 download, and let later work retrieve or compare that body. Holding the work is
 not the same as parsing it or turning every page or slide into a citation.
 
+It can **save** a local snapshot of a project's HDF5 research store under
+`.backup/{stem}.{sequence}.h5` and **upload** that snapshot to the monday
+Store Backups board, where each row is a Backup record (name, Project store,
+Series, Path, Sequence, Database file, State Current or Superseded). Saving
+and uploading protect the research graph; they do not change sources,
+citations, themes, or papers. Listing existing monday backups remains a
+catalog read beside those two writes.
+
 It does not manage authors as people. A source keeps a copy of the name printed
 on that work so the work can be cited; it does not identify, merge, or track
 the person behind the name. That copy is created by the source, not as a

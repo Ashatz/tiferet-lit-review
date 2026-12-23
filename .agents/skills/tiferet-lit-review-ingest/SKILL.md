@@ -21,7 +21,8 @@ separate workflows (see § Boundary with later workflows).
 - The user pastes a passage and wants it stored as evidence, not just discussed.
 - The user wants unlinked citations listed (`theme_count_eq=0`) as part of
   capture follow-up.
-- The user asks what monday cloud backups exist (list only).
+- The user asks what monday cloud backups exist, or asks to save or upload
+  a project backup.
 
 Do not use this skill to implement framework code, draft a paper, invent
 bibliographic fields, or call Abstract/Outline/Paper features.
@@ -144,7 +145,7 @@ curl -s -H 'ngrok-skip-browser-warning: 1' \
   "$BASE/projects/default/citations/?theme_count_eq=0"
 ```
 
-### monday.com cloud backups (list only)
+### monday.com cloud backups (list, save, upload)
 
 Root catalog feature — **not** under `/projects/...`.
 
@@ -152,24 +153,29 @@ Root catalog feature — **not** under `/projects/...`.
 |---|---|
 | `backup.list` | `GET /backups/` — optional query `project_id` |
 | `backup.show` | `GET /backups/<id>` — available; use only if asked |
+| `backup.save` | `POST /backups/save` — JSON `project_id`; local `.backup` snapshot |
+| `backup.upload` | `POST /backups/upload` — JSON `project_id`, optional `path` |
 
-This skill **lists** backups. Do not invent create / restore / download /
-upload backup HTTP endpoints. Board id is never in the URL; the server needs
-`MONDAY_API_KEY` (and optional `MONDAY_BOARD_ID`).
+Save does not need `MONDAY_API_KEY`. List, show, and upload do. Board id is
+never in the URL. Optional `MONDAY_BOARD_ID`. Do not invent restore /
+download backup HTTP endpoints.
 
-List rows map monday columns: Name, Project ID, Sequence, Database, State
-(`Current` / `Superseded`), Checksum, Size, Catalog, Created. Dates are unix
-seconds. Fields include `id`, `name`, `project_id`, `sequence`, `state`,
-`checksum`, `size_bytes`, `created_at`, `database_asset_id`,
-`catalog_asset_id`.
+List rows map monday columns: Name, Project store, Series, Path, Sequence,
+Database, State (`Current` / `Superseded`), Created. Dates are unix
+seconds. Fields include `id`, `name`, `project_id`, `project_store`,
+`series`, `path`, `sequence`, `state`, `checksum`, `size_bytes`,
+`created_at`, `database_asset_id`, `catalog_asset_id`.
 
 ```bash
 curl -s -H 'ngrok-skip-browser-warning: 1' "$BASE/backups/"
 curl -s -H 'ngrok-skip-browser-warning: 1' "$BASE/backups/?project_id=default"
+curl -s -X POST -H 'ngrok-skip-browser-warning: 1' \
+  -H 'Content-Type: application/json' \
+  -d '{"project_id":"default"}' "$BASE/backups/save"
 ```
 
 Project `backup_version` / `last_backup_at` on catalog rows are metadata about
-the current backup series; Phase 1 does not write those fields from this skill.
+the current backup series. Save and upload write those fields.
 
 ## CLI surface (secondary; do not invent flags)
 
@@ -182,6 +188,7 @@ python lit_review_cli.py <group> <command> [flags]
 
 Store commands take a leading positional `project_id`. Groups this skill may
 use: `project list|show|add`, `backup list [--project-id]`,
+`backup save --project-id`, `backup upload --project-id`,
 `source add|list|update|attach|download|copy|move`,
 `citation add|list|show|update|deactivate|activate|render|copy|move`,
 `theme add|list|link|update|synthesize|show` (writes via theme skill).
@@ -397,7 +404,8 @@ Then offer theme linking via `tiferet-lit-review-theme`.
 - Theme-count filters used shipped query names; unlinked = `theme_count_eq=0`.
 - Default citation list treated as active-only; inactive citations distinguished
   by `is_active=false`; deactivate/activate used only when the researcher asks.
-- Backup questions used `GET /backups/` (list); no invented backup write APIs.
+- Backup questions used `GET /backups/` (list), `POST /backups/save`, or
+  `POST /backups/upload`; no invented restore/download backup APIs.
 - Project `backup_version` / `last_backup_at` treated as unix-or-null metadata.
 - No theme link without confirmation; no Abstract/Outline/Paper from this skill.
 - Returned `id`s came from API/CLI output, not guessed.

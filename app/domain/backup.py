@@ -40,6 +40,24 @@ class BackupRecord(DomainObject):
         description='The lit-review catalog project id this backup belongs to.',
     )
 
+    # * attribute: project_store
+    project_store: Optional[str] = Field(
+        default=None,
+        description='The Project store label on the monday board (catalog project name).',
+    )
+
+    # * attribute: series
+    series: Optional[str] = Field(
+        default=None,
+        description='The local backup series directory, typically .backup/.',
+    )
+
+    # * attribute: path
+    path: Optional[str] = Field(
+        default=None,
+        description='The local backup path, typically .backup/{stem}.{sequence}.h5.',
+    )
+
     # * attribute: sequence
     sequence: Optional[int] = Field(
         default=None,
@@ -80,4 +98,68 @@ class BackupRecord(DomainObject):
     catalog_asset_id: Optional[str] = Field(
         default=None,
         description='The monday asset id of the Catalog (projects.yml) file, if present.',
+    )
+
+
+# ** model: local_backup
+class LocalBackup(DomainObject):
+    '''
+    A local snapshot of one project's HDF5 research store.
+
+    Save writes this file under the backup series directory. Upload later
+    sends the same file to the monday Store Backups board.
+    '''
+
+    # * attribute: project_id
+    project_id: str = Field(
+        ...,
+        description='The catalog project id this snapshot belongs to.',
+    )
+
+    # * attribute: project_store
+    project_store: str = Field(
+        ...,
+        description='The catalog project name written to the monday Project store column.',
+    )
+
+    # * attribute: name
+    name: str = Field(
+        ...,
+        description='The backup filename, {stem}.{sequence}.h5.',
+    )
+
+    # * attribute: series
+    series: str = Field(
+        ...,
+        description='The backup series directory, typically .backup/.',
+    )
+
+    # * attribute: path
+    path: str = Field(
+        ...,
+        description='Filesystem path of the saved HDF5 snapshot.',
+    )
+
+    # * attribute: sequence
+    sequence: int = Field(
+        ...,
+        description='The unused sequence number assigned to this snapshot.',
+    )
+
+    # * attribute: checksum
+    checksum: str = Field(
+        ...,
+        description='The sha256 checksum of the saved HDF5 snapshot.',
+    )
+
+    # * attribute: size_bytes
+    size_bytes: int = Field(
+        ...,
+        description='The size in bytes of the saved HDF5 snapshot.',
+    )
+
+    # * attribute: saved_at
+    saved_at: int = Field(
+        ...,
+        description='Unix timestamp (UTC seconds) when the snapshot was written.',
     )

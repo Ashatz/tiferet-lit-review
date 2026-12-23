@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 # ** app
 from tiferet.mappers.core import Aggregate, TransferObject
 
-from ..domain.backup import BackupRecord
+from ..domain.backup import BackupRecord, LocalBackup
 
 # *** mappers
 
@@ -17,6 +17,13 @@ from ..domain.backup import BackupRecord
 class BackupAggregate(BackupRecord, Aggregate):
     '''
     Mutable aggregate for a BackupRecord catalog row.
+    '''
+
+
+# ** mapper: local_backup_aggregate
+class LocalBackupAggregate(LocalBackup, Aggregate):
+    '''
+    Mutable aggregate for a local HDF5 backup snapshot.
     '''
 
 
@@ -58,6 +65,9 @@ class BackupMondayObject(BackupRecord, TransferObject):
             id=str(item.get('id') or ''),
             name=str(item.get('name') or ''),
             project_id=_column_text(values_by_id, column_ids.get('project_id')),
+            project_store=_column_text(values_by_id, column_ids.get('project_store')),
+            series=_column_text(values_by_id, column_ids.get('series')),
+            path=_column_text(values_by_id, column_ids.get('path')),
             sequence=_column_int(values_by_id, column_ids.get('sequence')),
             state=_column_text(values_by_id, column_ids.get('state')),
             checksum=_column_text(values_by_id, column_ids.get('checksum')),

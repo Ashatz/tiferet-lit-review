@@ -154,6 +154,26 @@ errors:
     message:
       - lang: en_US
         text: "Configured monday board is unavailable."
+  BACKUP_STORE_MISSING:
+    name: Backup Store Missing
+    message:
+      - lang: en_US
+        text: "Project store file not found: {path}."
+  BACKUP_FILE_NOT_FOUND:
+    name: Backup File Not Found
+    message:
+      - lang: en_US
+        text: "Backup file not found: {path}."
+  BACKUP_FILE_TOO_LARGE:
+    name: Backup File Too Large
+    message:
+      - lang: en_US
+        text: "Backup file exceeds the monday 500 MB limit: {path}."
+  BACKUP_UPLOAD_FAILED:
+    name: Backup Upload Failed
+    message:
+      - lang: en_US
+        text: "Monday.com backup upload failed."
   INVALID_SEARCH_QUERY:
     name: Invalid Search Query
     message:

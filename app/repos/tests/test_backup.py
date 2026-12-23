@@ -17,6 +17,7 @@ from app.repos.backup import (
     MONDAY_API_ERROR_ID,
     MONDAY_API_KEY_MISSING_ID,
     MONDAY_BOARD_UNAVAILABLE_ID,
+    BACKUP_STORE_MISSING_ID,
     BackupMondayRepository,
 )
 
@@ -130,6 +131,9 @@ def test_from_item_maps_known_columns_and_ignores_unknown():
     assert backup.created_at == 1767225600
     assert backup.database_asset_id == '9001'
     assert backup.catalog_asset_id == '9002'
+    assert backup.project_store is None
+    assert backup.series is None
+    assert backup.path is None
 
 
 # ** test: test_from_item_missing_columns_are_none
@@ -367,3 +371,181 @@ def test_env_board_id_overrides_default(monkeypatch):
 
     # The configured board is the env value, not the default.
     assert repo.board_id == '999'
+
+
+# ** test: test_from_item_maps_live_store_backups_columns
+def test_from_item_maps_live_store_backups_columns():
+    '''
+    Live Store Backups titles map Project store, Series, and Path.
+    '''
+
+    # Map a live-board item whose Project store is the catalog name.
+    item = {
+        'id': '333',
+        'name': 'lit_review.20.h5',
+        'column_values': [
+            {'id': 'text_store', 'text': 'Default', 'type': 'text'},
+            {'id': 'text_series', 'text': '.backup/', 'type': 'text'},
+            {'id': 'text_path', 'text': '.backup/lit_review.20.h5', 'type': 'text'},
+            {'id': 'numbers_sequence', 'text': '20', 'type': 'numbers'},
+            {'id': 'status_state', 'text': 'Current', 'type': 'status'},
+        ],
+    }
+    column_ids = {
+        'project_store': 'text_store',
+        'series': 'text_series',
+        'path': 'text_path',
+        'sequence': 'numbers_sequence',
+        'state': 'status_state',
+    }
+    backup = BackupMondayObject.from_item(item, column_ids).map()
+
+    # Live columns populate the catalog row even without Project ID.
+    assert backup.name == 'lit_review.20.h5'
+    assert backup.project_store == 'Default'
+    assert backup.series == '.backup/'
+    assert backup.path == '.backup/lit_review.20.h5'
+    assert backup.sequence == 20
+    assert backup.state == 'Current'
+
+
+# ** test: test_save_snapshot_copies_store_without_api_key
+def test_save_snapshot_copies_store_without_api_key(tmp_path, monkeypatch):
+    '''
+    save_snapshot copies the HDF5 store locally and does not need monday.
+
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # Work in an isolated directory with a fake store file.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('MONDAY_API_KEY', raising=False)
+    store = tmp_path / 'lit_review.h5'
+    store.write_bytes(b'hdf5-bytes')
+    repo = BackupMondayRepository(monday_api_key='')
+    repo.execute_query = mock.Mock()
+
+    # Save twice; the second snapshot gets the next sequence and does not overwrite.
+    first = repo.save_snapshot('default', 'Default', str(store))
+    second = repo.save_snapshot('default', 'Default', str(store), backup_version=first.sequence)
+
+    # Local files follow {stem}.{n}.h5 and monday was never called.
+    assert first.path == '.backup/lit_review.1.h5'
+    assert second.path == '.backup/lit_review.2.h5'
+    assert (tmp_path / first.path).read_bytes() == b'hdf5-bytes'
+    assert (tmp_path / second.path).is_file()
+    assert first.checksum
+    repo.execute_query.assert_not_called()
+
+
+# ** test: test_save_snapshot_missing_store_raises
+def test_save_snapshot_missing_store_raises(tmp_path, monkeypatch):
+    '''
+    save_snapshot raises BACKUP_STORE_MISSING when the HDF5 file is absent.
+
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # No store file exists at the catalog path.
+    monkeypatch.chdir(tmp_path)
+    repo = BackupMondayRepository(monday_api_key='')
+
+    # Saving a missing store fails before any copy.
+    with pytest.raises(TiferetError) as exc_info:
+        repo.save_snapshot('default', 'Default', str(tmp_path / 'missing.h5'))
+    assert exc_info.value.error_code == BACKUP_STORE_MISSING_ID
+
+
+# ** test: test_upload_snapshot_missing_key_raises_before_http
+def test_upload_snapshot_missing_key_raises_before_http(tmp_path, monkeypatch):
+    '''
+    upload_snapshot raises MONDAY_API_KEY_MISSING before any HTTP call.
+
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # A local snapshot exists, but no API key is configured.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('MONDAY_API_KEY', raising=False)
+    snapshot_path = tmp_path / '.backup' / 'lit_review.1.h5'
+    snapshot_path.parent.mkdir()
+    snapshot_path.write_bytes(b'hdf5-bytes')
+    repo = BackupMondayRepository(monday_api_key='')
+    repo.execute_query = mock.Mock()
+    from app.mappers.backup import LocalBackupAggregate
+    snapshot = LocalBackupAggregate(
+        project_id='default',
+        project_store='Default',
+        name='lit_review.1.h5',
+        series='.backup/',
+        path=str(snapshot_path),
+        sequence=1,
+        checksum='abc',
+        size_bytes=10,
+        saved_at=1767225600,
+    )
+
+    # Upload fails with the catalogued missing-key error.
+    with pytest.raises(TiferetError) as exc_info:
+        repo.upload_snapshot(snapshot)
+    assert exc_info.value.error_code == MONDAY_API_KEY_MISSING_ID
+    repo.execute_query.assert_not_called()
+
+
+# ** test: test_upload_snapshot_creates_item_and_uploads_file
+def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path, monkeypatch):
+    '''
+    upload_snapshot creates a monday item and posts the HDF5 file.
+
+    :param repo: The mocked backup repository.
+    :type repo: BackupMondayRepository
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # Point the snapshot at a real local file.
+    snapshot_path = tmp_path / 'lit_review.21.h5'
+    snapshot_path.write_bytes(b'hdf5-bytes')
+    from app.mappers.backup import LocalBackupAggregate
+    snapshot = LocalBackupAggregate(
+        project_id='default',
+        project_store='Default',
+        name='lit_review.21.h5',
+        series='.backup/',
+        path=str(snapshot_path),
+        sequence=21,
+        checksum='abc',
+        size_bytes=10,
+        saved_at=1767225600,
+    )
+    created_item = dict(SAMPLE_ITEM, id='444', name='lit_review.21.h5')
+    repo.execute_query.side_effect = [
+        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
+        {'id': '444', 'name': 'lit_review.21.h5'},
+        [{'items_page': {'cursor': None, 'items': [created_item]}}],
+        [created_item],
+    ]
+    upload_response = mock.Mock()
+    upload_response.json.return_value = {'data': {'add_file_to_column': {'id': '9001'}}}
+    monkeypatch.setattr(
+        'app.repos.backup.requests.post',
+        mock.Mock(return_value=upload_response),
+    )
+
+    # Upload the snapshot through mocked GraphQL and file endpoints.
+    created = repo.upload_snapshot(snapshot)
+
+    # The new monday row is returned after the file POST.
+    assert created.id == '444'
+    assert created.name == 'lit_review.21.h5'

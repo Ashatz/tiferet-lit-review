@@ -26,6 +26,16 @@ features:
       steps:
         - name: Show Backup
           service_id: get_backup_event
+    save:
+      name: Save Backup
+      steps:
+        - name: Save Backup
+          service_id: save_backup_event
+    upload:
+      name: Upload Backup
+      steps:
+        - name: Upload Backup
+          service_id: upload_backup_event
   activity:
     list:
       name: List Activities

@@ -24,7 +24,8 @@ fallback:
 
 - `tiferet-lit-review-ingest` — source/citation capture (author string or
   `{display_name}` forms), citation `theme_count_*` filters, monday
-  `GET /backups/` list, project `backup_version` / `last_backup_at`
+  `GET /backups/` list, `POST /backups/save`, `POST /backups/upload`,
+  project `backup_version` / `last_backup_at`
 - `tiferet-lit-review-theme` — theme create / link / update / synthesize /
   show / weight after you confirm; unlinked discovery via `theme_count_eq=0`
 - `tiferet-lit-review-search` — feature `search.query`

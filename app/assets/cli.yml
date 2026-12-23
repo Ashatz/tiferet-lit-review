@@ -41,6 +41,25 @@ cli:
         args:
           - name_or_flags: ["id"]
             description: "The monday item identifier of the backup to show."
+      save:
+        name: Save Backup
+        key: save
+        group_key: backup
+        args:
+          - name_or_flags: ["--project-id"]
+            required: true
+            description: "Catalog project identifier whose HDF5 store to snapshot."
+      upload:
+        name: Upload Backup
+        key: upload
+        group_key: backup
+        args:
+          - name_or_flags: ["--project-id"]
+            required: true
+            description: "Catalog project identifier whose backup to upload."
+          - name_or_flags: ["--path"]
+            required: false
+            description: "Optional path to an existing local .backup snapshot."
     activity:
       list:
         name: List Activities

@@ -35,9 +35,11 @@ openapi:
           status_code: 200
           summary: List backups
           description: >
-            Maps monday columns Name, Project ID, Sequence, Database, State
-            (Current or Superseded), Checksum, Size, Catalog, Created. Dates
-            are unix seconds. Optional query project_id.
+            Maps monday columns Name, Project store, Series, Path, Sequence,
+            Database, State (Current or Superseded), Created. Optional
+            Project ID, Checksum, Size, and Catalog are included when those
+            titles exist. Dates are unix seconds. Optional query project_id
+            matches catalog id, Project store name, or {stem}.{n}.h5.
         show:
           path: /<id>
           methods: [GET]
@@ -46,6 +48,25 @@ openapi:
           description: >
             Same fields as list. created_at is a unix timestamp from the
             Created creation-log column.
+        save:
+          path: /save
+          methods: [POST]
+          status_code: 200
+          summary: Save backup
+          description: >
+            Snapshot a project's HDF5 store to .backup/{stem}.{sequence}.h5.
+            Body requires project_id. Does not require MONDAY_API_KEY.
+            Updates catalog backup_version and last_backup_at.
+        upload:
+          path: /upload
+          methods: [POST]
+          status_code: 200
+          summary: Upload backup
+          description: >
+            Save a local snapshot when path is omitted, then create a monday
+            Store Backups item and upload the HDF5 file to the Database
+            column. Body requires project_id; path is optional. Requires
+            MONDAY_API_KEY.
     activity:
       prefix: /projects/<project_id>/activities
       routes:
@@ -367,6 +388,10 @@ openapi:
     COMPLEXITY_BUDGET_EXHAUSTED: 429
     BACKUP_NOT_FOUND: 404
     MONDAY_BOARD_UNAVAILABLE: 502
+    BACKUP_STORE_MISSING: 404
+    BACKUP_FILE_NOT_FOUND: 404
+    BACKUP_FILE_TOO_LARGE: 422
+    BACKUP_UPLOAD_FAILED: 502
     INVALID_SEARCH_QUERY: 422
     INVALID_SEARCH_LIMIT: 422
     INVALID_THEME_COUNT_FILTER: 422
