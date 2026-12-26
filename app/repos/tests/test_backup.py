@@ -9,6 +9,7 @@ from unittest import mock
 # ** app
 from tiferet.assets import TiferetError
 from tiferet_monday.assets import constants as monday_const
+from tiferet_monday.domain.item import Item, ItemPage
 from tiferet_monday.repos.settings import MondayApiError
 
 from app.mappers.backup import BackupMondayObject
@@ -82,23 +83,13 @@ BOARD_COLUMNS = [
     {'id': 'extra', 'title': 'Notes', 'type': 'text'},
 ]
 
-# ** constant: footer_item
-FOOTER_ITEM = {
-    'id': '',
-    'name': '',
-    'board': {'id': '18439719895'},
-    'column_values': [
-        {'id': 'numbers_sequence', 'text': '3', 'type': 'numbers'},
-    ],
-}
-
 # *** fixtures
 
 # ** fixture: repo
 @pytest.fixture
 def repo() -> BackupMondayRepository:
     '''
-    Build a backup repository with a test key and mocked GraphQL transport.
+    Build a backup repository with a test key and mocked monday methods.
 
     :return: A backup monday repository.
     :rtype: BackupMondayRepository
@@ -107,7 +98,33 @@ def repo() -> BackupMondayRepository:
     # Construct against the default board with a non-empty test key.
     instance = BackupMondayRepository(monday_api_key='test-key')
     instance.execute_query = mock.Mock()
+    instance.get_boards = mock.Mock(return_value=[{'id': '18439719895'}])
+    instance.query_columns = mock.Mock(return_value=BOARD_COLUMNS)
+    instance.query_items_page = mock.Mock()
+    instance.query_item_detail = mock.Mock()
+    instance.create_item = mock.Mock()
+    instance.add_file_to_column = mock.Mock()
+    instance.change_simple_column_value = mock.Mock()
     return instance
+
+
+# ** helper: listed_item
+def _listed_item(item_id: str, name: str, board_id: str = '18439719895') -> Item:
+    '''
+    Build a tiferet-monday listed item with identity fields only.
+
+    :param item_id: The monday item identifier.
+    :type item_id: str
+    :param name: The monday item name.
+    :type name: str
+    :param board_id: The board identifier.
+    :type board_id: str
+    :return: A listed item.
+    :rtype: Item
+    '''
+
+    # Listing returns identity fields; column values come from item detail.
+    return Item(id=item_id, name=name, board_id=board_id)
 
 # *** tests
 
@@ -170,11 +187,12 @@ def test_list_maps_items_and_filters_project(repo):
     :type repo: BackupMondayRepository
     '''
 
-    # First call loads columns; second call returns one items page.
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        [{'items_page': {'cursor': None, 'items': [SAMPLE_ITEM]}}],
-    ]
+    # Listing returns identity rows; detail hydrates column values.
+    repo.query_items_page.return_value = ItemPage(
+        items=[_listed_item('111', 'default-backup')],
+        cursor=None,
+    )
+    repo.query_item_detail.return_value = SAMPLE_ITEM
 
     # Filter to the matching project.
     matched = repo.list(project_id='default')
@@ -182,10 +200,8 @@ def test_list_maps_items_and_filters_project(repo):
     assert matched[0].project_id == 'default'
 
     # A different project yields an empty list without a second board query.
-    repo.execute_query.side_effect = [
-        [{'items_page': {'cursor': None, 'items': [SAMPLE_ITEM]}}],
-    ]
     assert repo.list(project_id='other') == []
+    repo.get_boards.assert_called_once()
 
 
 # ** test: test_list_skips_footer_row
@@ -197,15 +213,20 @@ def test_list_skips_footer_row(repo):
     :type repo: BackupMondayRepository
     '''
 
-    # Columns succeed; the page includes a backup and a footer.
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        [{'items_page': {'cursor': None, 'items': [SAMPLE_ITEM, FOOTER_ITEM]}}],
-    ]
+    # The page includes a backup and a footer with no name or id.
+    repo.query_items_page.return_value = ItemPage(
+        items=[
+            _listed_item('111', 'default-backup'),
+            _listed_item('', ''),
+        ],
+        cursor=None,
+    )
+    repo.query_item_detail.return_value = SAMPLE_ITEM
 
     # The footer is not mapped as a backup.
     records = repo.list()
     assert [record.id for record in records] == ['111']
+    repo.query_item_detail.assert_called_once_with('111')
 
 
 # ** test: test_list_follows_cursor_until_cap
@@ -219,16 +240,16 @@ def test_list_follows_cursor_until_cap(repo):
 
     # Two pages of one item each, then a null cursor.
     page_two = dict(SAMPLE_ITEM, id='222', name='second')
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        [{'items_page': {'cursor': 'next', 'items': [SAMPLE_ITEM]}}],
-        [{'items_page': {'cursor': None, 'items': [page_two]}}],
+    repo.query_items_page.side_effect = [
+        ItemPage(items=[_listed_item('111', 'default-backup')], cursor='next'),
+        ItemPage(items=[_listed_item('222', 'second')], cursor=None),
     ]
+    repo.query_item_detail.side_effect = [SAMPLE_ITEM, page_two]
 
     # Both pages are returned.
     records = repo.list()
     assert [record.id for record in records] == ['111', '222']
-    assert repo.execute_query.call_count == 3
+    assert repo.query_items_page.call_count == 2
 
 
 # ** test: test_get_rejects_item_on_other_board
@@ -240,12 +261,9 @@ def test_get_rejects_item_on_other_board(repo):
     :type repo: BackupMondayRepository
     '''
 
-    # Columns succeed; the item is on another board.
+    # The item is on another board.
     other = dict(SAMPLE_ITEM, board={'id': '999'})
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        [other],
-    ]
+    repo.query_item_detail.return_value = other
 
     # The foreign item is not leaked.
     assert repo.get('111') is None
@@ -260,11 +278,8 @@ def test_get_missing_item_returns_none(repo):
     :type repo: BackupMondayRepository
     '''
 
-    # Columns succeed; items query is empty.
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        [],
-    ]
+    # Item detail returns no row.
+    repo.query_item_detail.return_value = None
 
     # A missing id is not an API error.
     assert repo.get('0') is None
@@ -326,6 +341,9 @@ def test_missing_key_raises_before_http(monkeypatch):
     monkeypatch.delenv('MONDAY_API_KEY', raising=False)
     repo = BackupMondayRepository(monday_api_key='')
     repo.execute_query = mock.Mock()
+    repo.get_boards = mock.Mock()
+    repo.query_items_page = mock.Mock()
+    repo.query_item_detail = mock.Mock()
 
     # list and get fail with the same catalogued error and no HTTP call.
     with pytest.raises(TiferetError) as exc_info:
@@ -336,6 +354,9 @@ def test_missing_key_raises_before_http(monkeypatch):
         repo.get('111')
     assert exc_info.value.error_code == MONDAY_API_KEY_MISSING_ID
     repo.execute_query.assert_not_called()
+    repo.get_boards.assert_not_called()
+    repo.query_items_page.assert_not_called()
+    repo.query_item_detail.assert_not_called()
 
 
 # ** test: test_complexity_budget_maps_to_tiferet_error
@@ -348,7 +369,7 @@ def test_complexity_budget_maps_to_tiferet_error(repo):
     '''
 
     # The transport raises the monday complexity error.
-    repo.execute_query.side_effect = MondayApiError(
+    repo.get_boards.side_effect = MondayApiError(
         monday_const.COMPLEXITY_BUDGET_EXHAUSTED_ID,
         'budget',
         12,
@@ -370,7 +391,7 @@ def test_monday_api_error_maps_to_tiferet_error(repo):
     '''
 
     # The transport raises a generic monday error.
-    repo.execute_query.side_effect = MondayApiError(
+    repo.get_boards.side_effect = MondayApiError(
         monday_const.MONDAY_API_ERROR_ID,
         'boom',
     )
@@ -391,7 +412,7 @@ def test_missing_board_raises_unavailable(repo):
     '''
 
     # monday returned no board for the configured id.
-    repo.execute_query.return_value = []
+    repo.get_boards.return_value = []
 
     # Listing cannot proceed without the board.
     with pytest.raises(TiferetError) as exc_info:
@@ -470,6 +491,8 @@ def test_save_snapshot_copies_store_without_api_key(tmp_path, monkeypatch):
     store.write_bytes(b'hdf5-bytes')
     repo = BackupMondayRepository(monday_api_key='')
     repo.execute_query = mock.Mock()
+    repo.get_boards = mock.Mock()
+    repo.query_items_page = mock.Mock()
 
     # Save twice; the second snapshot gets the next sequence and does not overwrite.
     first = repo.save_snapshot('default', 'Default', str(store))
@@ -482,6 +505,8 @@ def test_save_snapshot_copies_store_without_api_key(tmp_path, monkeypatch):
     assert (tmp_path / second.path).is_file()
     assert first.checksum
     repo.execute_query.assert_not_called()
+    repo.get_boards.assert_not_called()
+    repo.query_items_page.assert_not_called()
 
 
 # ** test: test_save_snapshot_missing_store_raises
@@ -524,6 +549,8 @@ def test_upload_snapshot_missing_key_raises_before_http(tmp_path, monkeypatch):
     snapshot_path.write_bytes(b'hdf5-bytes')
     repo = BackupMondayRepository(monday_api_key='')
     repo.execute_query = mock.Mock()
+    repo.create_item = mock.Mock()
+    repo.add_file_to_column = mock.Mock()
     from app.mappers.backup import LocalBackupAggregate
     snapshot = LocalBackupAggregate(
         project_id='default',
@@ -542,10 +569,12 @@ def test_upload_snapshot_missing_key_raises_before_http(tmp_path, monkeypatch):
         repo.upload_snapshot(snapshot)
     assert exc_info.value.error_code == MONDAY_API_KEY_MISSING_ID
     repo.execute_query.assert_not_called()
+    repo.create_item.assert_not_called()
+    repo.add_file_to_column.assert_not_called()
 
 
 # ** test: test_upload_snapshot_creates_item_and_uploads_file
-def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path, monkeypatch):
+def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path):
     '''
     upload_snapshot creates a monday item and posts the HDF5 file.
 
@@ -553,8 +582,6 @@ def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path, monkeypat
     :type repo: BackupMondayRepository
     :param tmp_path: Pytest temporary directory.
     :type tmp_path: Path
-    :param monkeypatch: Pytest monkeypatch fixture.
-    :type monkeypatch: pytest.MonkeyPatch
     '''
 
     # Point the snapshot at a real local file.
@@ -573,22 +600,23 @@ def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path, monkeypat
         saved_at=1767225600,
     )
     created_item = dict(SAMPLE_ITEM, id='444', name='lit_review.21.h5')
-    repo.execute_query.side_effect = [
-        [{'id': '18439719895', 'columns': BOARD_COLUMNS}],
-        {'id': '444', 'name': 'lit_review.21.h5'},
-        [{'items_page': {'cursor': None, 'items': [created_item]}}],
-        [created_item],
-    ]
-    upload_response = mock.Mock()
-    upload_response.json.return_value = {'data': {'add_file_to_column': {'id': '9001'}}}
-    monkeypatch.setattr(
-        'app.repos.backup.requests.post',
-        mock.Mock(return_value=upload_response),
+    repo.create_item.return_value = {'id': '444', 'name': 'lit_review.21.h5'}
+    repo.query_items_page.return_value = ItemPage(
+        items=[_listed_item('444', 'lit_review.21.h5')],
+        cursor=None,
     )
+    repo.query_item_detail.return_value = created_item
+    repo.add_file_to_column.return_value = {'id': '9001'}
 
-    # Upload the snapshot through mocked GraphQL and file endpoints.
+    # Upload the snapshot through mocked monday repository methods.
     created = repo.upload_snapshot(snapshot)
 
-    # The new monday row is returned after the file POST.
+    # The new monday row is returned after the library file upload.
     assert created.id == '444'
     assert created.name == 'lit_review.21.h5'
+    repo.create_item.assert_called_once()
+    repo.add_file_to_column.assert_called_once()
+    upload_kwargs = repo.add_file_to_column.call_args.kwargs
+    assert upload_kwargs['item_id'] == '444'
+    assert upload_kwargs['column_id'] == 'files_database'
+    assert upload_kwargs['filename'] == 'lit_review.21.h5'

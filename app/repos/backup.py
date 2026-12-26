@@ -4,20 +4,21 @@
 
 # ** core
 import hashlib
-import json
 import os
 import re
 import shutil
 from pathlib import Path
 from time import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 # ** infra
-import requests
 import yaml
 from tiferet.assets import TiferetError
 from tiferet_monday.assets import constants as monday_const
-from tiferet_monday.repos.settings import MondayApiError, MondayApiProxy
+from tiferet_monday.repos.asset import AssetV2Repository
+from tiferet_monday.repos.board import BoardV2Repository
+from tiferet_monday.repos.item import ItemV2Repository
+from tiferet_monday.repos.settings import MondayApiError, MondayApiV2Repository
 
 # ** app
 from ..assets.core import read_env
@@ -56,9 +57,6 @@ SUPERSEDED_STATE_LABEL = 'Superseded'
 
 # ** constant: max_backup_bytes
 MAX_BACKUP_BYTES = 500 * 1024 * 1024
-
-# ** constant: monday_file_api_url
-MONDAY_FILE_API_URL = 'https://api.monday.com/v2/file'
 
 # ** constant: default_column_titles
 DEFAULT_COLUMN_TITLES = {
@@ -99,27 +97,15 @@ BACKUP_FILE_TOO_LARGE_ID = 'BACKUP_FILE_TOO_LARGE'
 # ** constant: backup_upload_failed_id
 BACKUP_UPLOAD_FAILED_ID = 'BACKUP_UPLOAD_FAILED'
 
-# ** constant: column_values_selection
-COLUMN_VALUES_SELECTION = '''
-                        column_values {
-                            id
-                            text
-                            type
-                            ... on FileValue {
-                                files {
-                                    ... on FileAssetValue { asset_id }
-                                }
-                            }
-                            ... on CreationLogValue {
-                                created_at
-                            }
-                        }
-'''
-
 # *** repos
 
 # ** repo: backup_monday_repository
-class BackupMondayRepository(BackupService, MondayApiProxy):
+class BackupMondayRepository(
+        BackupService,
+        BoardV2Repository,
+        ItemV2Repository,
+        AssetV2Repository,
+    ):
     '''
     monday.com repository for BackupRecord catalog rows and local snapshots.
 
@@ -127,8 +113,8 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
     The API key comes from MONDAY_API_KEY in the process environment or
     the .env file (or constructor) and is never logged. Column fields are
     resolved by title from backup.yml.
-    tiferet-monday has no file-upload helper, so this repository owns
-    create_item, column writes, and multipart add_file_to_column.
+    Item listing, item detail, create, column writes, and file upload
+    go through tiferet-monday v1.1.0a1 repositories.
     '''
 
     # * init
@@ -188,8 +174,8 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         # Cache the title-to-column-id map after the first board query.
         self._column_ids: Optional[Dict[str, Optional[str]]] = None
 
-        # Initialize the monday GraphQL proxy with a blank key when unset.
-        MondayApiProxy.__init__(self, monday_api_key=self._monday_api_key)
+        # Initialize the monday GraphQL repository with a blank key when unset.
+        MondayApiV2Repository.__init__(self, monday_api_key=self._monday_api_key)
 
     # * method: list
     def list(self, project_id: Optional[str] = None) -> List[BackupAggregate]:
@@ -207,18 +193,31 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         column_ids = self._ensure_column_ids()
 
         # Page through items_page until exhausted or the safety cap is hit.
+        # tiferet-monday listing returns identity fields only, so each kept
+        # row is hydrated with query_item_detail for column values.
         records: List[BackupAggregate] = []
         cursor: Optional[str] = None
         while len(records) < MAX_LIST_ITEMS:
-            page_items, cursor = self._query_items_page(cursor)
+            page = self._call_monday(
+                self.query_items_page,
+                board_id=self.board_id,
+                limit=DEFAULT_PAGE_LIMIT,
+                cursor=cursor,
+            )
+            page_items = list(getattr(page, 'items', None) or [])
             if not page_items:
                 break
-            for item in page_items:
-                if _is_footer_row(item):
+            for listed in page_items:
+                listed_item = _listed_item_dict(listed)
+                if _is_footer_row(listed_item):
+                    continue
+                item = self._call_monday(self.query_item_detail, listed_item['id'])
+                if not item or _is_footer_row(item):
                     continue
                 records.append(BackupMondayObject.from_item(item, column_ids).map())
                 if len(records) >= MAX_LIST_ITEMS:
                     break
+            cursor = getattr(page, 'cursor', None) or None
             if not cursor:
                 break
 
@@ -249,7 +248,10 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         column_ids = self._ensure_column_ids()
 
         # Query the item by id and refuse rows that belong to another board.
-        item = self._query_item_by_id(id)
+        item_int = _optional_int_id(id)
+        if item_int is None:
+            return None
+        item = self._call_monday(self.query_item_detail, str(item_int))
         if not item or _is_footer_row(item):
             return None
         item_board_id = str((item.get('board') or {}).get('id') or '')
@@ -431,32 +433,22 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         if self._column_ids is not None:
             return self._column_ids
 
-        # Load board columns and fail when the configured board is missing.
-        boards = self._execute_query(
-            query="""
-                query ($boardId: [ID!]) {
-                    boards (ids: $boardId) {
-                        id
-                        columns {
-                            id
-                            title
-                            type
-                        }
-                    }
-                }
-            """,
-            variables={'boardId': [_require_int_id(self.board_id, 'board')]},
-            start_node=lambda data: data.get('boards') or [],
-        )
+        # Confirm the configured board exists, then load its columns.
+        boards = self._call_monday(self.get_boards, ids=[self.board_id], limit=1)
         if not boards:
             TiferetError.raise_error(
                 MONDAY_BOARD_UNAVAILABLE_ID,
                 'Configured monday board is unavailable.',
                 board_id=self.board_id,
             )
-
-        # Match configured titles case-insensitively; missing titles stay None.
-        columns = boards[0].get('columns') or []
+        try:
+            columns = self._call_monday(self.query_columns, self.board_id) or []
+        except (IndexError, TypeError, AttributeError):
+            TiferetError.raise_error(
+                MONDAY_BOARD_UNAVAILABLE_ID,
+                'Configured monday board is unavailable.',
+                board_id=self.board_id,
+            )
         titles_to_ids = {
             str(column.get('title') or '').strip().lower(): str(column.get('id'))
             for column in columns
@@ -468,107 +460,34 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         }
         return self._column_ids
 
-    # * method: _query_items_page
-    def _query_items_page(self,
-            cursor: Optional[str],
-        ) -> tuple:
+    # * method: _call_monday
+    def _call_monday(self,
+            method: Callable,
+            *args,
+            error_id: str = MONDAY_API_ERROR_ID,
+            error_message: str = 'A Monday.com API error occurred.',
+            **kwargs,
+        ) -> Any:
         '''
-        Query one page of board items including column values.
+        Call a tiferet-monday repository method and map API errors.
 
-        :param cursor: Opaque items_page cursor, or None for the first page.
-        :type cursor: Optional[str]
-        :return: The item dicts and the next cursor (or None).
-        :rtype: tuple
-        '''
-
-        # Omit cursor on the first page so GraphQL does not require it.
-        cursor_var = ', $cursor: String' if cursor else ''
-        cursor_arg = ', cursor: $cursor' if cursor else ''
-        variables: Dict[str, Any] = {
-            'boardId': [_require_int_id(self.board_id, 'board')],
-            'limit': DEFAULT_PAGE_LIMIT,
-        }
-        if cursor:
-            variables['cursor'] = cursor
-
-        # Execute the app-owned items_page query (stock tiferet-monday omits columns).
-        boards = self._execute_query(
-            query=f"""
-                query ($boardId: [ID!], $limit: Int!{cursor_var}) {{
-                    boards (ids: $boardId) {{
-                        items_page (limit: $limit{cursor_arg}) {{
-                            cursor
-                            items {{
-                                id
-                                name
-                                board {{ id }}
-                                {COLUMN_VALUES_SELECTION}
-                            }}
-                        }}
-                    }}
-                }}
-            """,
-            variables=variables,
-            start_node=lambda data: data.get('boards') or [],
-        )
-        if not boards:
-            TiferetError.raise_error(
-                MONDAY_BOARD_UNAVAILABLE_ID,
-                'Configured monday board is unavailable.',
-                board_id=self.board_id,
-            )
-        page = boards[0].get('items_page') or {}
-        return page.get('items') or [], page.get('cursor') or None
-
-    # * method: _query_item_by_id
-    def _query_item_by_id(self, item_id: str) -> Optional[Dict[str, Any]]:
-        '''
-        Query one monday item by id, including column values.
-
-        :param item_id: The monday item identifier.
-        :type item_id: str
-        :return: The item dict, or None if monday returned no row.
-        :rtype: Optional[Dict[str, Any]]
-        '''
-
-        # Non-numeric ids cannot be monday items; treat them as missing.
-        item_int = _optional_int_id(item_id)
-        if item_int is None:
-            return None
-
-        # Query items by id; monday returns an empty list when missing.
-        items = self._execute_query(
-            query=f"""
-                query ($itemId: [ID!]) {{
-                    items (ids: $itemId) {{
-                        id
-                        name
-                        board {{ id }}
-                        {COLUMN_VALUES_SELECTION}
-                    }}
-                }}
-            """,
-            variables={'itemId': [item_int]},
-            start_node=lambda data: data.get('items') or [],
-        )
-        if not items:
-            return None
-        return items[0]
-
-    # * method: _execute_query
-    def _execute_query(self, **kwargs) -> Any:
-        '''
-        Execute a monday GraphQL query and map transport errors to TiferetError.
-
-        :param kwargs: Arguments forwarded to MondayApiProxy.execute_query.
+        :param method: The bound monday repository method.
+        :type method: Callable
+        :param args: Positional arguments for the method.
+        :type args: tuple
+        :param error_id: Catalogued error id for non-complexity failures.
+        :type error_id: str
+        :param error_message: Catalogued error message for non-complexity failures.
+        :type error_message: str
+        :param kwargs: Keyword arguments for the method.
         :type kwargs: dict
-        :return: The navigated response data.
+        :return: The monday repository result.
         :rtype: Any
         '''
 
         # Convert monday transport errors into catalogued Tiferet errors.
         try:
-            return self.execute_query(**kwargs)
+            return method(*args, **kwargs)
         except MondayApiError as exc:
             retry_in_seconds = exc.args[1] if len(exc.args) > 1 else 60
             if getattr(exc, 'error_code', None) == monday_const.COMPLEXITY_BUDGET_EXHAUSTED_ID:
@@ -578,8 +497,8 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
                     retry_in_seconds=retry_in_seconds,
                 )
             TiferetError.raise_error(
-                MONDAY_API_ERROR_ID,
-                'A Monday.com API error occurred.',
+                error_id,
+                error_message,
             )
 
     # * method: _next_sequence
@@ -649,28 +568,13 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         if state_column_id:
             column_values[state_column_id] = {'label': CURRENT_STATE_LABEL}
 
-        # tiferet-monday BoardApiProxy.create_item is unused here; issue the mutation.
-        created = self._execute_query(
-            query="""
-                mutation ($boardId: ID!, $itemName: String!, $columnValues: JSON) {
-                    create_item (
-                        board_id: $boardId,
-                        item_name: $itemName,
-                        column_values: $columnValues,
-                        create_labels_if_missing: true
-                    ) {
-                        id
-                        name
-                        board { id }
-                    }
-                }
-            """,
-            variables={
-                'boardId': _require_int_id(self.board_id, 'board'),
-                'itemName': snapshot.name,
-                'columnValues': json.dumps(column_values) if column_values else None,
-            },
-            start_node=lambda data: data.get('create_item') or {},
+        # Create the Store Backups row through the tiferet-monday board repository.
+        created = self._call_monday(
+            self.create_item,
+            board_id=self.board_id,
+            item_name=snapshot.name,
+            column_values=column_values or None,
+            create_labels_if_missing=True,
         )
         return created if isinstance(created, dict) else {}
 
@@ -683,8 +587,8 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         '''
         Upload a local file onto a monday files column.
 
-        monday file upload uses multipart POST /v2/file, not the JSON /v2
-        endpoint wrapped by MondayApiProxy.execute_query.
+        tiferet-monday AssetV2Repository.add_file_to_column owns the
+        multipart POST /v2/file request.
 
         :param item_id: The monday item identifier.
         :type item_id: str
@@ -694,58 +598,27 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         :type path: Path
         '''
 
-        # Build the add_file_to_column multipart payload.
-        query = """
-            mutation ($file: File!, $itemId: ID!, $columnId: String!) {
-                add_file_to_column (file: $file, item_id: $itemId, column_id: $columnId) {
-                    id
-                }
-            }
-        """
+        # Upload through the library helper and keep catalogued error codes.
         try:
-            with path.open('rb') as handle:
-                response = requests.post(
-                    MONDAY_FILE_API_URL,
-                    headers={'Authorization': self._monday_api_key},
-                    data={
-                        'query': query,
-                        'variables': json.dumps({
-                            'itemId': _require_int_id(item_id, 'item'),
-                            'columnId': column_id,
-                            'file': None,
-                        }),
-                    },
-                    files={'variables[file]': (path.name, handle, 'application/octet-stream')},
-                    timeout=120,
-                )
+            self._call_monday(
+                self.add_file_to_column,
+                item_id=item_id,
+                column_id=column_id,
+                file=str(path),
+                filename=path.name,
+                error_id=BACKUP_UPLOAD_FAILED_ID,
+                error_message='Monday.com file upload failed.',
+            )
         except OSError:
             TiferetError.raise_error(
                 BACKUP_FILE_NOT_FOUND_ID,
                 f'Backup file not found: {path}.',
                 path=str(path),
             )
-
-        # Map transport and GraphQL failures onto catalogued errors.
-        try:
-            payload = response.json()
         except ValueError:
             TiferetError.raise_error(
                 BACKUP_UPLOAD_FAILED_ID,
                 'Monday.com file upload returned a non-JSON response.',
-            )
-        try:
-            self._handle_response(payload, start_node=lambda data: data)
-        except MondayApiError as exc:
-            retry_in_seconds = exc.args[1] if len(exc.args) > 1 else 60
-            if getattr(exc, 'error_code', None) == monday_const.COMPLEXITY_BUDGET_EXHAUSTED_ID:
-                TiferetError.raise_error(
-                    COMPLEXITY_BUDGET_EXHAUSTED_ID,
-                    'Monday.com complexity budget exhausted.',
-                    retry_in_seconds=retry_in_seconds,
-                )
-            TiferetError.raise_error(
-                BACKUP_UPLOAD_FAILED_ID,
-                'Monday.com file upload failed.',
             )
 
     # * method: _supersede_previous
@@ -782,28 +655,43 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
                 stem,
             ):
                 continue
-            self._execute_query(
-                query="""
-                    mutation ($itemId: ID!, $boardId: ID!, $columnId: String!, $value: String!) {
-                        change_simple_column_value (
-                            item_id: $itemId,
-                            board_id: $boardId,
-                            column_id: $columnId,
-                            value: $value
-                        ) { id }
-                    }
-                """,
-                variables={
-                    'itemId': _require_int_id(record.id, 'item'),
-                    'boardId': _require_int_id(self.board_id, 'board'),
-                    'columnId': state_column_id,
-                    'value': SUPERSEDED_STATE_LABEL,
-                },
-                start_node=lambda data: data.get('change_simple_column_value') or {},
+            self._call_monday(
+                self.change_simple_column_value,
+                item_id=record.id,
+                board_id=self.board_id,
+                column_id=state_column_id,
+                value=SUPERSEDED_STATE_LABEL,
             )
 
 
 # *** functions
+
+# ** function: _listed_item_dict
+def _listed_item_dict(item: Any) -> Dict[str, Any]:
+    '''
+    Normalize a tiferet-monday listed item into the mapper's item dict.
+
+    :param item: An Item domain object or a raw monday item dict.
+    :type item: Any
+    :return: A dict with id, name, and board id.
+    :rtype: Dict[str, Any]
+    '''
+
+    # Accept both ItemPage rows and already-normalized dict fixtures.
+    if isinstance(item, dict):
+        board = item.get('board') if isinstance(item.get('board'), dict) else {}
+        board_id = board.get('id') or item.get('board_id') or ''
+        return {
+            'id': str(item.get('id') or ''),
+            'name': str(item.get('name') or ''),
+            'board': {'id': str(board_id)},
+        }
+    return {
+        'id': str(getattr(item, 'id', '') or ''),
+        'name': str(getattr(item, 'name', '') or ''),
+        'board': {'id': str(getattr(item, 'board_id', '') or '')},
+    }
+
 
 # ** function: _is_footer_row
 def _is_footer_row(item: Dict[str, Any]) -> bool:
@@ -838,29 +726,6 @@ def _optional_int_id(value: str) -> Optional[int]:
         return int(str(value).strip())
     except (TypeError, ValueError):
         return None
-
-
-# ** function: _require_int_id
-def _require_int_id(value: str, kind: str) -> int:
-    '''
-    Parse a monday id as an integer, or raise a catalogued API error.
-
-    :param value: The id string.
-    :type value: str
-    :param kind: A short label for the error message (board or item).
-    :type kind: str
-    :return: The integer id.
-    :rtype: int
-    '''
-
-    # monday GraphQL IDs are integers; reject non-numeric input visibly.
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
-        TiferetError.raise_error(
-            MONDAY_API_ERROR_ID,
-            f'Invalid monday {kind} id.',
-        )
 
 
 # ** function: _load_backup_config

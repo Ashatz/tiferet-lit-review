@@ -575,9 +575,9 @@ Events: `SaveBackup`, `UploadBackup`, beside the existing `ListBackups` /
   monday item named `{stem}.{sequence}.h5`, writes Project store / Series /
   Path / Sequence / State=`Current`, uploads the HDF5 file to Database, and
   marks earlier Current rows for that project `Superseded`. Upload requires
-  `MONDAY_API_KEY`. tiferet-monday has no file-upload helper; the monday
-  backup repository owns create, column writes, and multipart
-  `add_file_to_column`.
+  `MONDAY_API_KEY`. The monday backup repository lists board items and
+  uploads the HDF5 file through tiferet-monday, then writes catalog
+  columns and marks earlier Current rows Superseded.
 
 List and show stay catalog reads. Board id is never a caller argument.
 Restore, verify, and prune are not this step.

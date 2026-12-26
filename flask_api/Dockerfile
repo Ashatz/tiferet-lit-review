@@ -24,7 +24,7 @@ COPY . /src
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
     && pip install --no-cache-dir \
-        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.x-proto' \
+        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a1' \
     && pip install --no-cache-dir 'tiferet-openapi>=1.0.0' 'flask>=3.1.2' 'flask_cors>=6.0.1' \
     && pip install --no-cache-dir --no-deps 'tiferet-flask==1.0.0' \
     && pip install --no-cache-dir --no-deps ./flask_api

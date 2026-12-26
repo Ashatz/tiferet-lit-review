@@ -24,7 +24,7 @@ COPY . /src
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
     && pip install --no-cache-dir \
-        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.x-proto' \
+        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a1' \
     && pip install --no-cache-dir 'streamlit>=1.36.0' 'toml>=0.10' 'packaging>=23' \
     && pip install --no-cache-dir --no-deps 'tiferet-streamlit==1.0.1' \
     && PYTHONPATH=/src python -m streamlit_ui.compat \

@@ -151,7 +151,7 @@ Notes:
   Without it the container seeds a fresh default catalog on first use.
 - Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.0.x
   and pulls tiferet-monday), then tiferet-monday again from GitHub
-  `v1.x-proto`, then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`,
+  `v1.1.0a1`, then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`,
   then `--no-deps ./flask_api`.
 
 Smoke test against the running container:
