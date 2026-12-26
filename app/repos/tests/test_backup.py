@@ -270,6 +270,49 @@ def test_get_missing_item_returns_none(repo):
     assert repo.get('0') is None
 
 
+# ** test: test_api_key_reads_synthetic_env_file
+def test_api_key_reads_synthetic_env_file(tmp_path, monkeypatch):
+    '''
+    An unset constructor key can come from a synthetic ``.env`` file.
+
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # Keep the process environment empty and supply a synthetic file key.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('MONDAY_API_KEY', raising=False)
+    (tmp_path / '.env').write_text('MONDAY_API_KEY=file-test-key\n', encoding='utf-8')
+
+    repo = BackupMondayRepository()
+
+    assert repo.has_api_key() is True
+    assert repo._monday_api_key == 'file-test-key'
+
+
+# ** test: test_api_key_process_environment_wins_over_env_file
+def test_api_key_process_environment_wins_over_env_file(tmp_path, monkeypatch):
+    '''
+    A process ``MONDAY_API_KEY`` wins over the same name in ``.env``.
+
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    :param monkeypatch: Pytest monkeypatch fixture.
+    :type monkeypatch: pytest.MonkeyPatch
+    '''
+
+    # Put different synthetic values in the process and the file.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('MONDAY_API_KEY', 'process-test-key')
+    (tmp_path / '.env').write_text('MONDAY_API_KEY=file-test-key\n', encoding='utf-8')
+
+    repo = BackupMondayRepository()
+
+    assert repo._monday_api_key == 'process-test-key'
+
+
 # ** test: test_missing_key_raises_before_http
 def test_missing_key_raises_before_http(monkeypatch):
     '''

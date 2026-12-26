@@ -20,6 +20,7 @@ from tiferet_monday.assets import constants as monday_const
 from tiferet_monday.repos.settings import MondayApiError, MondayApiProxy
 
 # ** app
+from ..assets.core import read_env
 from ..interfaces.backup import BackupService
 from ..mappers.backup import (
     BackupAggregate,
@@ -123,8 +124,9 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
     monday.com repository for BackupRecord catalog rows and local snapshots.
 
     Board id comes from MONDAY_BOARD_ID, constructor, or backup.yml.
-    The API key comes from MONDAY_API_KEY (or constructor) and is never
-    logged. Column fields are resolved by title from backup.yml.
+    The API key comes from MONDAY_API_KEY in the process environment or
+    the .env file (or constructor) and is never logged. Column fields are
+    resolved by title from backup.yml.
     tiferet-monday has no file-upload helper, so this repository owns
     create_item, column writes, and multipart add_file_to_column.
     '''
@@ -139,7 +141,7 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         '''
         Initialize the backup monday repository.
 
-        :param monday_api_key: Optional API key; env MONDAY_API_KEY otherwise.
+        :param monday_api_key: Optional API key; read_env MONDAY_API_KEY otherwise.
         :type monday_api_key: Optional[str]
         :param board_id: Optional board id; env then config then default.
         :type board_id: Optional[str]
@@ -149,9 +151,9 @@ class BackupMondayRepository(BackupService, MondayApiProxy):
         :type column_titles: Optional[Dict[str, str]]
         '''
 
-        # Resolve the API key from the constructor or the environment.
+        # Resolve the API key from the constructor or the combined environment.
         if monday_api_key is None:
-            monday_api_key = os.environ.get('MONDAY_API_KEY')
+            monday_api_key = read_env().get('MONDAY_API_KEY')
         self._monday_api_key = (
             monday_api_key.strip() if isinstance(monday_api_key, str) else ''
         )
