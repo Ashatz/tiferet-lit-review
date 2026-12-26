@@ -14,11 +14,11 @@ from typing import Any, Callable, Dict, List, Optional
 # ** infra
 import yaml
 from tiferet.assets import TiferetError
-from tiferet_monday.assets import constants as monday_const
+from tiferet_monday.assets import error as monday_error
 from tiferet_monday.repos.asset import AssetV2Repository
 from tiferet_monday.repos.board import BoardV2Repository
+from tiferet_monday.repos.core import MondayApiError, MondayApiV2Repository
 from tiferet_monday.repos.item import ItemV2Repository
-from tiferet_monday.repos.settings import MondayApiError, MondayApiV2Repository
 
 # ** app
 from ..assets.core import read_env
@@ -114,7 +114,7 @@ class BackupMondayRepository(
     the .env file (or constructor) and is never logged. Column fields are
     resolved by title from backup.yml.
     Item listing, item detail, create, column writes, and file upload
-    go through tiferet-monday v1.1.0a1 repositories.
+    go through tiferet-monday v1.1.0a2 repositories.
     '''
 
     # * init
@@ -489,8 +489,8 @@ class BackupMondayRepository(
         try:
             return method(*args, **kwargs)
         except MondayApiError as exc:
-            retry_in_seconds = exc.args[1] if len(exc.args) > 1 else 60
-            if getattr(exc, 'error_code', None) == monday_const.COMPLEXITY_BUDGET_EXHAUSTED_ID:
+            retry_in_seconds = getattr(exc, 'retry_in_seconds', None) or 60
+            if getattr(exc, 'error_code', None) == monday_error.COMPLEXITY_BUDGET_EXHAUSTED_ID:
                 TiferetError.raise_error(
                     COMPLEXITY_BUDGET_EXHAUSTED_ID,
                     'Monday.com complexity budget exhausted.',

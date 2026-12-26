@@ -13,7 +13,7 @@ DECLARED_TIFERET_REQUIREMENT_OLD = "DECLARED_TIFERET_REQUIREMENT = 'tiferet>=2.1
 
 # ** constant: declared_tiferet_requirement_new
 DECLARED_TIFERET_REQUIREMENT_NEW = (
-    "DECLARED_TIFERET_REQUIREMENT = 'tiferet>=2.0.3,<2.1'"
+    "DECLARED_TIFERET_REQUIREMENT = 'tiferet==2.2.3'"
 )
 
 # ** constant: tracked_commands_snippet
@@ -57,9 +57,8 @@ def relax_tiferet_streamlit_pin() -> bool:
     Rewrite tiferet-streamlit 1.0.1's declared tiferet floor to match lit-review.
 
     ``tiferet-streamlit==1.0.1`` asserts ``tiferet>=2.1.1`` on import, while
-    ``tiferet-lit-review`` pins ``tiferet>=2.0.3,<2.1``. After a ``--no-deps``
-    install, this patch (idempotent) lets the UI import without upgrading
-    Tiferet past the lit-review pin.
+    ``tiferet-lit-review`` pins ``tiferet==2.2.3``. After a ``--no-deps``
+    install, this patch (idempotent) keeps the UI aligned with that pin.
 
     :return: True when the installed constants file was rewritten.
     :rtype: bool

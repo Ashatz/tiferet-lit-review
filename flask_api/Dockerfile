@@ -18,13 +18,13 @@ RUN apt-get update \
 
 COPY . /src
 
-# Install the lit-review app first (pins tiferet to 2.0.x), then Flask stack
-# without letting tiferet-flask upgrade tiferet past that pin. Finally install
-# this project's package metadata from flask_api/pyproject.toml.
+# Install the lit-review app first (pins tiferet to 2.2.3), then Flask stack
+# without letting tiferet-flask change that pin. Finally install this
+# project's package metadata from flask_api/pyproject.toml.
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
     && pip install --no-cache-dir \
-        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a1' \
+        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a2' \
     && pip install --no-cache-dir 'tiferet-openapi>=1.0.0' 'flask>=3.1.2' 'flask_cors>=6.0.1' \
     && pip install --no-cache-dir --no-deps 'tiferet-flask==1.0.0' \
     && pip install --no-cache-dir --no-deps ./flask_api

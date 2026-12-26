@@ -9,15 +9,17 @@ from typing import Any, Callable, List, Optional
 from tiferet import a
 from tiferet.assets import TiferetError
 from tiferet.blueprints import core
+from tiferet.blueprints.app import build_cache as build_app_cache
 from tiferet.blueprints.cli import (
     build_cli_cache,
-    cli_response_handler,
     create_cli_request_context,
+    get_parent_args_handler,
+    list_commands_handler,
     parse_cli_args_handler,
 )
 from tiferet.contexts.app import AppSessionContext
 from tiferet.contexts.cache import CacheContext
-from tiferet.contexts.cli import CliSessionContext, get_default_cli_commands
+from tiferet.contexts.cli import CliSessionContext
 from tiferet.contexts.request import RequestContext
 
 from .contexts.feature import LitReviewFeatureContext
@@ -158,16 +160,14 @@ def compose_lit_review_session_context(
         create_request_handler=create_request_handler,
     )
 
-    # Resolve any remaining injectable collaborators the context class declares.
-    collaborators = core.resolve_collaborators(context_cls, app_container)
-
     # Construct and return the fully wired session context.
+    # tiferet 2.2 wires context handlers explicitly; remaining collaborators
+    # are passed through extra_kwargs by the CLI and Flask builders.
     return context_cls.from_domain(
         app_session,
         get_dependency=resolver.get_dependency,
         cache=cache,
         **handlers,
-        **collaborators,
         **extra_kwargs,
     )
 
@@ -189,7 +189,7 @@ def build_app(app_config: str = APP_CONFIG_FILE) -> AppSessionContext:
     '''
 
     # Build the bootstrap cache and resolve the app session.
-    cache = core.build_cache()
+    cache = build_app_cache()
     app_session = core.get_app_session(
         INTERFACE_ID,
         cache,
@@ -214,7 +214,7 @@ def build_app(app_config: str = APP_CONFIG_FILE) -> AppSessionContext:
         cache,
         app_container,
         resolver,
-        create_request_handler=core.create_session_request,
+        create_request_handler=core.create_request_context,
         response_handler=core.response_handler,
         execute_feature_handler=execute_feature_handler,
     )
@@ -247,15 +247,12 @@ def build_cli_session_context(app_session, cache: CacheContext) -> CliSessionCon
     app_container = core.build_app_service_container(cache, app_session)
     resolver = core.build_service_resolver(app_container)
 
-    # Resolve the CLI event collaborators from the app container.
-    list_commands_evt = app_container.get_dependency('list_commands_evt')
-    get_parent_args_evt = app_container.get_dependency('get_parent_args_evt')
-
-    # Build the arg-parsing closure from the resolved events and defaults.
+    # Build the CLI handlers without resolving events during construction.
+    commands_handler = list_commands_handler(cache, resolver.get_dependency)
+    parent_args_handler = get_parent_args_handler(resolver.get_dependency)
     parse_cli_args = parse_cli_args_handler(
-        list_commands_evt,
-        get_parent_args_evt,
-        get_default_cli_commands(cache),
+        list_commands=commands_handler,
+        get_parent_args=parent_args_handler,
     )
 
     # Override the stock handler so CLI dispatch uses LitReviewFeatureContext.
@@ -273,9 +270,11 @@ def build_cli_session_context(app_session, cache: CacheContext) -> CliSessionCon
         app_container,
         resolver,
         create_request_handler=create_cli_request_context,
-        response_handler=cli_response_handler,
+        response_handler=core.response_handler,
         execute_feature_handler=execute_feature_handler,
         parse_cli_args=parse_cli_args,
+        list_commands_handler=commands_handler,
+        get_parent_args_handler=parent_args_handler,
     )
 
 

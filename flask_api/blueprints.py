@@ -10,6 +10,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 from tiferet import TiferetAPIError
 from tiferet.blueprints import core
+from tiferet.blueprints.app import build_cache as build_app_cache
 from tiferet.contexts.cache import CacheContext
 from tiferet_flask.assets.cors import parse_cors_options
 from tiferet_flask.assets.swagger import SWAGGER_BLUEPRINT_NAME
@@ -89,7 +90,7 @@ def build_flask_session_context(app_config: str = APP_CONFIG_FILE) -> FlaskApiCo
     '''
 
     # Build the bootstrap cache and resolve the Flask API session.
-    cache = core.build_cache()
+    cache = build_app_cache()
     app_session = core.get_app_session(
         INTERFACE_ID,
         cache,

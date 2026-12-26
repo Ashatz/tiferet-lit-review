@@ -8,9 +8,9 @@ from unittest import mock
 
 # ** app
 from tiferet.assets import TiferetError
-from tiferet_monday.assets import constants as monday_const
+from tiferet_monday.assets import error as monday_error
 from tiferet_monday.domain.item import Item, ItemPage
-from tiferet_monday.repos.settings import MondayApiError
+from tiferet_monday.repos.core import MondayApiError
 
 from app.mappers.backup import BackupMondayObject
 from app.repos.backup import (
@@ -370,7 +370,7 @@ def test_complexity_budget_maps_to_tiferet_error(repo):
 
     # The transport raises the monday complexity error.
     repo.get_boards.side_effect = MondayApiError(
-        monday_const.COMPLEXITY_BUDGET_EXHAUSTED_ID,
+        monday_error.COMPLEXITY_BUDGET_EXHAUSTED_ID,
         'budget',
         12,
     )
@@ -392,7 +392,7 @@ def test_monday_api_error_maps_to_tiferet_error(repo):
 
     # The transport raises a generic monday error.
     repo.get_boards.side_effect = MondayApiError(
-        monday_const.MONDAY_API_ERROR_ID,
+        monday_error.MONDAY_API_ERROR_ID,
         'boom',
     )
 

@@ -18,13 +18,13 @@ RUN apt-get update \
 
 COPY . /src
 
-# Install the lit-review app first (pins tiferet to 2.0.x), then Streamlit
-# stack without letting tiferet-streamlit / tiferet-elements upgrade tiferet
-# past that pin. Relax the streamlit declared floor, then install this surface.
+# Install the lit-review app first (pins tiferet to 2.2.3), then Streamlit
+# stack without letting tiferet-streamlit / tiferet-elements change that pin.
+# Align the streamlit declared requirement, then install this surface.
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir . \
     && pip install --no-cache-dir \
-        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a1' \
+        'tiferet-monday @ git+https://github.com/greatstrength/tiferet-monday.git@v1.1.0a2' \
     && pip install --no-cache-dir 'streamlit>=1.36.0' 'toml>=0.10' 'packaging>=23' \
     && pip install --no-cache-dir --no-deps 'tiferet-streamlit==1.0.1' \
     && PYTHONPATH=/src python -m streamlit_ui.compat \

@@ -13,11 +13,9 @@ GitHub README); the repo was not required in this environment.
 
 ## Version note
 
-`tiferet-flask` 1.0.0 declares `tiferet>=2.1.1`, while `tiferet-lit-review`
-(and `tiferet-h5`) pin `tiferet>=2.0.3,<2.1`. The lit-review code currently
-imports symbols that exist on 2.0.x but not 2.2.x. Install with the recipe
-below so Flask stays on 1.0.0 without upgrading Tiferet past the lit-review
-pin.
+`tiferet-lit-review` pins `tiferet==2.2.3`. `tiferet-flask` 1.0.0 declares
+`tiferet>=2.1.1`. Install with the recipe below so Flask stays on 1.0.0
+without changing that Tiferet pin.
 
 ## Local install
 
@@ -149,9 +147,9 @@ Notes:
   putting them on the command line.
 - Optional volume mounts host `.lit_review` (project catalog + HDF5 stores).
   Without it the container seeds a fresh default catalog on first use.
-- Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.0.x
+- Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.2.3
   and pulls tiferet-monday), then tiferet-monday again from GitHub
-  `v1.1.0a1`, then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`,
+  `v1.1.0a2`, then openapi/flask/cors, then `--no-deps tiferet-flask==1.0.0`,
   then `--no-deps ./flask_api`.
 
 Smoke test against the running container:

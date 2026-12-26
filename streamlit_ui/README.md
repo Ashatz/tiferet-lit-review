@@ -21,14 +21,13 @@ search via `search.query`, and Unlinked citations via
 ## Version note
 
 `tiferet-streamlit` 1.0.1 declares and asserts `tiferet>=2.1.1`, while
-`tiferet-lit-review` (and `tiferet-h5`) pin `tiferet>=2.0.3,<2.1`.
-`tiferet-elements` 1.0.0 declares `tiferet>=2.0.3` but a normal pip resolve may
-still upgrade Tiferet to 2.2.x. Install with the recipe below so the UI stays
-on Streamlit/Elements without upgrading Tiferet past the lit-review pin. After
-installing `tiferet-streamlit` with `--no-deps`, run `python -m streamlit_ui.compat`
-so it (1) relaxes the import-time tiferet floor to 2.0.x and (2) softens the
-page-config probe that still reads Streamlit’s removed `tracked_commands`
-attribute (Streamlit 1.68+).
+`tiferet-lit-review` pins `tiferet==2.2.3`.
+`tiferet-elements` 1.0.0 declares `tiferet>=2.0.3`. Install with the recipe
+below so the UI stays on Streamlit/Elements without changing the lit-review
+pin. After installing `tiferet-streamlit` with `--no-deps`, run
+`python -m streamlit_ui.compat` so it (1) aligns the import-time tiferet
+requirement with 2.2.3 and (2) softens the page-config probe that still reads
+Streamlit’s removed `tracked_commands` attribute (Streamlit 1.68+).
 
 ## Local install
 
@@ -103,6 +102,6 @@ docker run --rm -p 8501:8501 \
   tiferet-lit-review-streamlit-ui
 ```
 
-Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.0.x),
+Dockerfile install order: `pip install .` (lit-review, pins tiferet 2.2.3),
 then streamlit/toml/packaging, then `--no-deps tiferet-streamlit==1.0.1`, pin
 relax, `--no-deps tiferet-elements==1.0.0`, then `--no-deps ./streamlit_ui`.
