@@ -4,6 +4,7 @@
 
 # ** core
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -173,6 +174,8 @@ class BackupMondayRepository(
 
         # Cache the title-to-column-id map after the first board query.
         self._column_ids: Optional[Dict[str, Optional[str]]] = None
+        self._column_types: Dict[str, Optional[str]] = {}
+        self._column_settings: Dict[str, Dict[str, Any]] = {}
 
         # Initialize the monday GraphQL repository with a blank key when unset.
         MondayApiV2Repository.__init__(self, monday_api_key=self._monday_api_key)
@@ -381,6 +384,7 @@ class BackupMondayRepository(
             TiferetError.raise_error(
                 BACKUP_UPLOAD_FAILED_ID,
                 'The monday Database files column is missing.',
+                monday_message='The monday Database files column is missing.',
             )
 
         # Create the board item with the live Store Backups column values.
@@ -390,6 +394,7 @@ class BackupMondayRepository(
             TiferetError.raise_error(
                 BACKUP_UPLOAD_FAILED_ID,
                 'Monday.com did not return a backup item id.',
+                monday_message='Monday.com did not return a backup item id.',
             )
 
         # Attach the HDF5 file, then mark earlier Current rows Superseded.
@@ -403,6 +408,7 @@ class BackupMondayRepository(
                 BACKUP_UPLOAD_FAILED_ID,
                 f'Uploaded backup could not be re-read: {item_id}.',
                 id=item_id,
+                monday_message=f'Uploaded backup could not be re-read: {item_id}.',
             )
         return created
 
@@ -449,15 +455,22 @@ class BackupMondayRepository(
                 'Configured monday board is unavailable.',
                 board_id=self.board_id,
             )
-        titles_to_ids = {
-            str(column.get('title') or '').strip().lower(): str(column.get('id'))
+        titles_to_columns = {
+            str(column.get('title') or '').strip().lower(): column
             for column in columns
             if column.get('id') is not None and str(column.get('title') or '').strip()
         }
-        self._column_ids = {
-            field: titles_to_ids.get(title.strip().lower())
-            for field, title in self.column_titles.items()
-        }
+        self._column_ids = {}
+        self._column_types = {}
+        self._column_settings = {}
+        for field, title in self.column_titles.items():
+            column = titles_to_columns.get(title.strip().lower()) or {}
+            column_id = str(column.get('id')) if column.get('id') is not None else None
+            self._column_ids[field] = column_id
+            self._column_types[field] = (
+                str(column.get('type')).strip() if column.get('type') else None
+            )
+            self._column_settings[field] = _column_settings(column)
         return self._column_ids
 
     # * method: _call_monday
@@ -490,15 +503,21 @@ class BackupMondayRepository(
             return method(*args, **kwargs)
         except MondayApiError as exc:
             retry_in_seconds = getattr(exc, 'retry_in_seconds', None) or 60
+            monday_message = _monday_error_message(exc) or error_message
+            monday_errors = list(getattr(exc, 'errors', None) or [])
             if getattr(exc, 'error_code', None) == monday_error.COMPLEXITY_BUDGET_EXHAUSTED_ID:
                 TiferetError.raise_error(
                     COMPLEXITY_BUDGET_EXHAUSTED_ID,
                     'Monday.com complexity budget exhausted.',
                     retry_in_seconds=retry_in_seconds,
+                    monday_message=monday_message,
+                    monday_errors=monday_errors,
                 )
             TiferetError.raise_error(
                 error_id,
-                error_message,
+                monday_message,
+                monday_message=monday_message,
+                monday_errors=monday_errors,
             )
 
     # * method: _next_sequence
@@ -558,7 +577,7 @@ class BackupMondayRepository(
         # Write only columns that exist on the configured board.
         column_values: Dict[str, Any] = {}
         _assign_column(column_values, column_ids.get('project_id'), snapshot.project_id)
-        _assign_column(column_values, column_ids.get('project_store'), snapshot.project_store)
+        self._assign_project_store(column_values, column_ids, snapshot)
         _assign_column(column_values, column_ids.get('series'), snapshot.series)
         _assign_column(column_values, column_ids.get('path'), snapshot.path)
         _assign_column(column_values, column_ids.get('sequence'), str(snapshot.sequence))
@@ -577,6 +596,97 @@ class BackupMondayRepository(
             create_labels_if_missing=True,
         )
         return created if isinstance(created, dict) else {}
+
+    # * method: _assign_project_store
+    def _assign_project_store(self,
+            column_values: Dict[str, Any],
+            column_ids: Dict[str, Optional[str]],
+            snapshot: LocalBackupAggregate,
+        ) -> None:
+        '''
+        Write the Project store column for a new backup item.
+
+        A text column receives the catalog project name. A board-relation
+        column receives ``{"item_ids": [<monday item id>]}`` after looking up
+        that project on the connected board. Monday does not accept a name or
+        catalog id as the relation value.
+
+        :param column_values: The create_item payload being built.
+        :type column_values: Dict[str, Any]
+        :param column_ids: Map of BackupRecord field name to column id.
+        :type column_ids: Dict[str, Optional[str]]
+        :param snapshot: The local backup snapshot.
+        :type snapshot: LocalBackupAggregate
+        '''
+
+        # Skip the write when the board has no Project store column.
+        column_id = column_ids.get('project_store')
+        if not column_id or not snapshot.project_store:
+            return
+
+        # Text columns keep the catalog name; relation columns need item ids.
+        if (self._column_types.get('project_store') or '') != 'board_relation':
+            column_values[column_id] = snapshot.project_store
+            return
+
+        # Resolve the connected project item and write integer item ids.
+        linked_item_id = self._lookup_project_store_item_id(snapshot)
+        column_values[column_id] = {'item_ids': [int(linked_item_id)]}
+
+    # * method: _lookup_project_store_item_id
+    def _lookup_project_store_item_id(self, snapshot: LocalBackupAggregate) -> str:
+        '''
+        Find the Monday item id for this snapshot's project store.
+
+        :param snapshot: The local backup snapshot.
+        :type snapshot: LocalBackupAggregate
+        :return: The linked Monday item id.
+        :rtype: str
+        '''
+
+        # The relation column must already name the connected project board.
+        board_ids = _connected_board_ids(self._column_settings.get('project_store') or {})
+        if not board_ids:
+            message = 'The monday Project store relation has no connected board.'
+            TiferetError.raise_error(
+                BACKUP_UPLOAD_FAILED_ID,
+                message,
+                monday_message=message,
+            )
+
+        # Match the catalog project name, then the catalog project id.
+        wanted = {
+            snapshot.project_store.strip().lower(),
+            snapshot.project_id.strip().lower(),
+        }
+        for board_id in board_ids:
+            cursor: Optional[str] = None
+            while True:
+                page = self._call_monday(
+                    self.query_items_page,
+                    board_id=board_id,
+                    limit=DEFAULT_PAGE_LIMIT,
+                    cursor=cursor,
+                )
+                for listed in list(getattr(page, 'items', None) or []):
+                    listed_item = _listed_item_dict(listed)
+                    name = (listed_item.get('name') or '').strip()
+                    item_id = (listed_item.get('id') or '').strip()
+                    if item_id and name.lower() in wanted:
+                        return item_id
+                cursor = getattr(page, 'cursor', None) or None
+                if not cursor:
+                    break
+
+        # Fail before create_item when the related project row is missing.
+        message = (
+            f'No monday Project store item matches {snapshot.project_store}.'
+        )
+        TiferetError.raise_error(
+            BACKUP_UPLOAD_FAILED_ID,
+            message,
+            monday_message=message,
+        )
 
     # * method: _upload_file_to_column
     def _upload_file_to_column(self,
@@ -619,6 +729,7 @@ class BackupMondayRepository(
             TiferetError.raise_error(
                 BACKUP_UPLOAD_FAILED_ID,
                 'Monday.com file upload returned a non-JSON response.',
+                monday_message='Monday.com file upload returned a non-JSON response.',
             )
 
     # * method: _supersede_previous
@@ -842,3 +953,89 @@ def _assign_column(column_values: Dict[str, Any],
     # Missing titles are skipped so upload still works on a partial board.
     if column_id and value is not None:
         column_values[column_id] = value
+
+
+# ** function: _column_settings
+def _column_settings(column: Dict[str, Any]) -> Dict[str, Any]:
+    '''
+    Return a monday column settings dict from ``settings`` or ``settings_str``.
+
+    :param column: The raw monday column payload.
+    :type column: Dict[str, Any]
+    :return: Parsed settings, or an empty dict.
+    :rtype: Dict[str, Any]
+    '''
+
+    # Prefer the typed settings object when Monday already parsed it.
+    settings = column.get('settings')
+    if isinstance(settings, dict):
+        return settings
+
+    # Fall back to the deprecated JSON string form.
+    raw = column.get('settings_str')
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
+
+
+# ** function: _connected_board_ids
+def _connected_board_ids(settings: Dict[str, Any]) -> List[str]:
+    '''
+    Return connected board ids from a board-relation settings dict.
+
+    :param settings: The Project store column settings.
+    :type settings: Dict[str, Any]
+    :return: Connected board ids as strings.
+    :rtype: List[str]
+    '''
+
+    # Accept both the current boardIds list and the older boardId field.
+    board_ids = settings.get('boardIds')
+    if not isinstance(board_ids, list):
+        board_ids = []
+    if settings.get('boardId') is not None:
+        board_ids = list(board_ids) + [settings.get('boardId')]
+    resolved = []
+    for board_id in board_ids:
+        text = str(board_id).strip()
+        if text and text not in resolved:
+            resolved.append(text)
+    return resolved
+
+
+# ** function: _monday_error_message
+def _monday_error_message(exc: MondayApiError) -> str:
+    '''
+    Return the Monday failure text from a transport error.
+
+    Prefers GraphQL ``errors[].message`` values. Falls back to the exception
+    message. Never includes the API key.
+
+    :param exc: The monday transport error.
+    :type exc: MondayApiError
+    :return: The underlying Monday error text, or an empty string.
+    :rtype: str
+    '''
+
+    # Collect structured GraphQL error messages when Monday supplied them.
+    parts = []
+    for item in getattr(exc, 'errors', None) or []:
+        if isinstance(item, dict):
+            text = item.get('message') or item.get('error_message')
+            if text and str(text).strip():
+                parts.append(str(text).strip())
+        elif item is not None and str(item).strip():
+            parts.append(str(item).strip())
+    if parts:
+        return '; '.join(parts)
+
+    # Fall back to the transport exception message.
+    message = getattr(exc, 'message', None)
+    if isinstance(message, str) and message.strip():
+        return message.strip()
+    return str(exc).strip()

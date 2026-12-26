@@ -2,8 +2,12 @@
 
 # *** imports
 
+# ** core
+from pathlib import Path
+
 # ** infra
 import pytest
+import yaml
 from unittest import mock
 
 # ** app
@@ -19,6 +23,7 @@ from app.repos.backup import (
     MONDAY_API_KEY_MISSING_ID,
     MONDAY_BOARD_UNAVAILABLE_ID,
     BACKUP_STORE_MISSING_ID,
+    BACKUP_UPLOAD_FAILED_ID,
     BackupMondayRepository,
 )
 
@@ -390,16 +395,30 @@ def test_monday_api_error_maps_to_tiferet_error(repo):
     :type repo: BackupMondayRepository
     '''
 
-    # The transport raises a generic monday error.
+    # The transport raises a generic monday error with GraphQL detail.
     repo.get_boards.side_effect = MondayApiError(
         monday_error.MONDAY_API_ERROR_ID,
         'boom',
+        errors=[{'message': 'invalid board relation column'}],
     )
 
-    # The catalogued Tiferet error is raised.
+    # The catalogued Tiferet error keeps the underlying Monday message.
     with pytest.raises(TiferetError) as exc_info:
         repo.list()
     assert exc_info.value.error_code == MONDAY_API_ERROR_ID
+    assert exc_info.value.kwargs['monday_message'] == 'invalid board relation column'
+    assert exc_info.value.kwargs['monday_errors'] == [
+        {'message': 'invalid board relation column'},
+    ]
+
+    # The catalogued API text includes that Monday message.
+    errors = yaml.safe_load(
+        Path('app/assets/error.yml').read_text(encoding='utf-8')
+    )
+    text = errors['errors']['MONDAY_API_ERROR']['message'][0]['text']
+    assert text.format(**exc_info.value.kwargs) == (
+        'A Monday.com API error occurred: invalid board relation column.'
+    )
 
 
 # ** test: test_missing_board_raises_unavailable
@@ -471,6 +490,35 @@ def test_from_item_maps_live_store_backups_columns():
     assert backup.path == '.backup/lit_review.20.h5'
     assert backup.sequence == 20
     assert backup.state == 'Current'
+
+
+# ** test: test_from_item_maps_project_store_board_relation
+def test_from_item_maps_project_store_board_relation():
+    '''
+    A board-relation Project store maps from display_value, not text.
+    '''
+
+    # Monday returns null text for connect-boards columns.
+    item = {
+        'id': '333',
+        'name': 'lit_review.20.h5',
+        'column_values': [
+            {
+                'id': 'connect_store',
+                'text': None,
+                'type': 'board_relation',
+                'display_value': 'Default',
+                'linked_item_ids': ['777'],
+            },
+        ],
+    }
+    backup = BackupMondayObject.from_item(
+        item,
+        {'project_store': 'connect_store'},
+    ).map()
+
+    # The linked project name is the catalog project store.
+    assert backup.project_store == 'Default'
 
 
 # ** test: test_save_snapshot_copies_store_without_api_key
@@ -620,3 +668,107 @@ def test_upload_snapshot_creates_item_and_uploads_file(repo, tmp_path):
     assert upload_kwargs['item_id'] == '444'
     assert upload_kwargs['column_id'] == 'files_database'
     assert upload_kwargs['filename'] == 'lit_review.21.h5'
+
+
+# ** test: test_upload_snapshot_links_project_store_board_relation
+def test_upload_snapshot_links_project_store_board_relation(repo, tmp_path):
+    '''
+    A board-relation Project store is written as linked Monday item ids.
+
+    :param repo: The mocked backup repository.
+    :type repo: BackupMondayRepository
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    '''
+
+    # The live Project store column connects to a project board.
+    repo.query_columns.return_value = BOARD_COLUMNS + [
+        {
+            'id': 'connect_store',
+            'title': 'Project store',
+            'type': 'board_relation',
+            'settings': {'boardIds': [555]},
+        },
+    ]
+    snapshot_path = tmp_path / 'lit_review.21.h5'
+    snapshot_path.write_bytes(b'hdf5-bytes')
+    from app.mappers.backup import LocalBackupAggregate
+    snapshot = LocalBackupAggregate(
+        project_id='default',
+        project_store='Default',
+        name='lit_review.21.h5',
+        series='.backup/',
+        path=str(snapshot_path),
+        sequence=21,
+        checksum='abc',
+        size_bytes=10,
+        saved_at=1767225600,
+    )
+    created_item = dict(SAMPLE_ITEM, id='444', name='lit_review.21.h5')
+    repo.create_item.return_value = {'id': '444', 'name': 'lit_review.21.h5'}
+    repo.query_item_detail.return_value = created_item
+    repo.add_file_to_column.return_value = {'id': '9001'}
+
+    # Lookup uses the connected board; later listing uses Store Backups.
+    def list_page(board_id, limit=100, cursor=None):
+        if str(board_id) == '555':
+            return ItemPage(
+                items=[_listed_item('777', 'Default', board_id='555')],
+                cursor=None,
+            )
+        return ItemPage(
+            items=[_listed_item('444', 'lit_review.21.h5')],
+            cursor=None,
+        )
+
+    repo.query_items_page.side_effect = list_page
+
+    # Upload looks up Default and writes integer item ids.
+    created = repo.upload_snapshot(snapshot)
+    assert created.id == '444'
+    create_kwargs = repo.create_item.call_args.kwargs
+    assert create_kwargs['column_values']['connect_store'] == {'item_ids': [777]}
+
+
+# ** test: test_upload_snapshot_missing_project_store_item_raises
+def test_upload_snapshot_missing_project_store_item_raises(repo, tmp_path):
+    '''
+    Upload fails before create_item when the related project row is missing.
+
+    :param repo: The mocked backup repository.
+    :type repo: BackupMondayRepository
+    :param tmp_path: Pytest temporary directory.
+    :type tmp_path: Path
+    '''
+
+    # The connected project board has no Default item.
+    repo.query_columns.return_value = BOARD_COLUMNS + [
+        {
+            'id': 'connect_store',
+            'title': 'Project store',
+            'type': 'board_relation',
+            'settings': {'boardIds': [555]},
+        },
+    ]
+    snapshot_path = tmp_path / 'lit_review.21.h5'
+    snapshot_path.write_bytes(b'hdf5-bytes')
+    from app.mappers.backup import LocalBackupAggregate
+    snapshot = LocalBackupAggregate(
+        project_id='default',
+        project_store='Default',
+        name='lit_review.21.h5',
+        series='.backup/',
+        path=str(snapshot_path),
+        sequence=21,
+        checksum='abc',
+        size_bytes=10,
+        saved_at=1767225600,
+    )
+    repo.query_items_page.return_value = ItemPage(items=[], cursor=None)
+
+    # create_item must not run with a bare project name.
+    with pytest.raises(TiferetError) as exc_info:
+        repo.upload_snapshot(snapshot)
+    assert exc_info.value.error_code == BACKUP_UPLOAD_FAILED_ID
+    assert 'Default' in exc_info.value.kwargs['monday_message']
+    repo.create_item.assert_not_called()

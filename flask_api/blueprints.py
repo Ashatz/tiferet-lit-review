@@ -20,7 +20,6 @@ from tiferet_flask.blueprints.flask import (
     get_routers,
     get_routers_handler,
     get_status_code_handler,
-    handle_tiferet_api_error,
 )
 from tiferet_flask.contexts.flask import FlaskApiContext
 from tiferet_openapi import create_openapi_request_context
@@ -40,6 +39,40 @@ INTERFACE_ID = 'lit_review_flask_api'
 APP_CONFIG_FILE = 'flask_api/assets/app.yml'
 
 # *** functions
+
+# ** function: handle_tiferet_api_error
+def handle_tiferet_api_error(api_error: TiferetAPIError) -> Any:
+    '''
+    Map a raised TiferetAPIError into a structured JSON error response.
+
+    Includes catalogued error context so Monday failure details reach the
+    caller. The stock Flask helper returns only the error name and message.
+
+    :param api_error: The catalogued API error already raised to Flask.
+    :type api_error: TiferetAPIError
+    :return: A JSON response body and HTTP status code pair.
+    :rtype: Any
+    '''
+
+    # Build the structured error payload from the raised API error.
+    payload = {
+        'error': api_error.name,
+        'message': api_error.message or '',
+    }
+
+    # Attach remaining catalog kwargs as context, omitting response duplicates.
+    context = {
+        key: value
+        for key, value in (getattr(api_error, 'kwargs', None) or {}).items()
+        if key not in {'error_code', 'name', 'message', 'status_code'}
+        and value is not None
+    }
+    if context:
+        payload['context'] = context
+
+    # Return the JSON body with the attached status code, defaulting to 500.
+    return jsonify(payload), getattr(api_error, 'status_code', 500)
+
 
 # ** function: create_view_func
 def create_view_func(context: FlaskApiContext) -> Callable:

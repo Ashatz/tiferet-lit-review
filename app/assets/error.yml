@@ -138,7 +138,7 @@ errors:
     name: Monday API Error
     message:
       - lang: en_US
-        text: "A Monday.com API error occurred."
+        text: "A Monday.com API error occurred: {monday_message}."
   COMPLEXITY_BUDGET_EXHAUSTED:
     name: Complexity Budget Exhausted
     message:
@@ -173,7 +173,7 @@ errors:
     name: Backup Upload Failed
     message:
       - lang: en_US
-        text: "Monday.com backup upload failed."
+        text: "Monday.com backup upload failed: {monday_message}."
   INVALID_SEARCH_QUERY:
     name: Invalid Search Query
     message:

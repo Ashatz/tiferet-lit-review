@@ -65,7 +65,7 @@ class BackupMondayObject(BackupRecord, TransferObject):
             id=str(item.get('id') or ''),
             name=str(item.get('name') or ''),
             project_id=_column_text(values_by_id, column_ids.get('project_id')),
-            project_store=_column_text(values_by_id, column_ids.get('project_store')),
+            project_store=_column_store(values_by_id, column_ids.get('project_store')),
             series=_column_text(values_by_id, column_ids.get('series')),
             path=_column_text(values_by_id, column_ids.get('path')),
             sequence=_column_int(values_by_id, column_ids.get('sequence')),
@@ -197,6 +197,33 @@ def _column_text(values_by_id: Dict[str, Dict[str, Any]],
     if not column_value:
         return None
     return _optional_str(column_value.get('text'))
+
+
+# ** function: _column_store
+def _column_store(values_by_id: Dict[str, Dict[str, Any]],
+        column_id: Optional[str],
+    ) -> Optional[str]:
+    '''
+    Return the Project store display text, including board-relation names.
+
+    Monday board-relation columns always return null ``text``. Use
+    ``display_value`` for the linked item names.
+
+    :param values_by_id: Column values keyed by column id.
+    :type values_by_id: Dict[str, Dict[str, Any]]
+    :param column_id: The resolved monday column id, or None.
+    :type column_id: Optional[str]
+    :return: The project store name, or None.
+    :rtype: Optional[str]
+    '''
+
+    # Prefer ordinary text, then the relation display value.
+    column_value = _column_value(values_by_id, column_id)
+    if not column_value:
+        return None
+    return _optional_str(
+        column_value.get('text') or column_value.get('display_value')
+    )
 
 
 # ** function: _column_int
