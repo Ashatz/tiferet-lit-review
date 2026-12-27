@@ -138,6 +138,21 @@ stores local `source_id`, `locator`, and evidence excerpt; `link` stores a live
 pointer `project_id:citation_id` in excerpt instead of passage text. A link is
 not a second excerpt and not a citation–theme Linkage.
 
+A citation is **active** or **inactive**. A new citation is born active.
+**Deactivating** a citation (also spoken of as retiring it) says that this
+piece of evidence is no longer in the live reading set: it is excluded from
+the default citation list, from workspace search, and from theme synthesis
+and theme evidence views, but it is not deleted. Show by id still returns
+it, marked inactive, so it can be inspected and restored. Deactivation is
+reversible (**activation**), because it is an editorial judgment rather than
+a correction. Unlike a linkage, a citation carries no retirement timestamp
+or reason — only `is_active`, plus `updated_at` stamped on the mutation.
+Deactivating a citation does **not** retire its linkages; the joins remain,
+and the citation simply drops out of the load-bearing set until it is
+activated again. Citation inactivity and linkage retirement are different
+facts: one withdraws the evidence unit from default discovery; the other
+says that one mapping of that unit to a theme has been displaced.
+
 **Citation title** — an optional, researcher-authored label for a single
 citation: a short name for that particular excerpt, not the work it came from.
 It is distinct from `Source.title`, the bibliographic title every citation
@@ -173,9 +188,9 @@ opposed to one that was displaced — is a different act and is not modeled yet.
 
 **Synthesis** — the evaluative act of generating or revising a standing
 description against a full related set. For a theme, that set is its **active**
-linked citations; for an abstract, that set is its linked themes. Can be performed
-manually (curated editorial synthesis), invoked on demand, or requested at
-link time via an opt-in flag. Theme synthesis and abstract synthesis are the
+linked citations that are themselves still **active**; for an abstract, that
+set is its linked themes. Can be performed manually (curated editorial
+synthesis), invoked on demand, or requested at link time via an opt-in flag. Theme synthesis and abstract synthesis are the
 same *kind* of act and **different services** — they do not share one
 implementation or one prompt. Theme synthesis does not read relevancy weight.
 Setting a weight does not synthesize.
@@ -242,7 +257,9 @@ a paper is published, that appearance can become a Source.
 through its themes and citations to sources, and from an outline slot the
 same way. Retired linkages stay on that path: they no longer feed synthesis,
 but they still resolve to a real citation and a real source, so the record of
-what once supported a theme survives.
+what once supported a theme survives. An inactive citation likewise stays on
+that path: it is still a real row, readable by id, even though default list,
+search, and theme evidence no longer surface it.
 
 **Backup** — a catalog record of one saved snapshot of a project's HDF5
 research store. Backup is not a research-graph noun: it does not live in the
@@ -371,8 +388,22 @@ capacity; an over-capacity value is rejected visibly rather than truncated.
 Copy/move of a link transfers the link row only, not the origin citation or
 source.
 
+Candidate events `DeactivateCitation` and `ActivateCitation` give a citation
+the same kind of lifecycle a linkage already has. `DeactivateCitation` marks
+the citation inactive and stamps `updated_at`. `ActivateCitation` restores
+it. Both are idempotent. Neither deletes a row. Deactivation is the
+mechanism by which a researcher withdraws a passage from the live reading
+set without destroying evidence. Default `citation.list` therefore returns
+**active** citations only (`include_inactive` lists the rest, each still
+marked `is_active`); workspace search skips inactive citations the same way;
+theme synthesis (5.5) and theme show skip inactive citations even when a
+linkage to them is still active. Linkages are not auto-retired when a
+citation is deactivated. Linking still verifies that the citation exists; it
+does not currently refuse an inactive citation.
+
 **Agnostic**: the shape of a citation — source reference, locator, excerpt,
-optional context note, optional title — is uniform no matter the source medium.
+optional context note, optional title, and active/inactive state — is uniform
+no matter the source medium.
 **Variable** only in that the locator's internal shape and rendered label (a
 page range, a slide range, eventually something else) trace back to the
 source-medium axis established when the source was captured.
@@ -429,9 +460,11 @@ use.
 *Generate, revise, or manually curate a theme's synthesized description.*
 
 Candidate events: `SynthesizeTheme` (or `ResynthesizeTheme`) and `UpdateTheme`.
-- `SynthesizeTheme` loads all citations currently linked to the theme, invokes the
-  injected `ThemeSynthesisService.synthesize(theme, citations)`, and updates
-  the theme aggregate's `synthesized_description`.
+- `SynthesizeTheme` loads the citations currently linked to the theme through
+  **active** linkages, keeps only those citations that are themselves
+  **active**, invokes the injected
+  `ThemeSynthesisService.synthesize(theme, citations)`, and updates the theme
+  aggregate's `synthesized_description`.
 - `UpdateTheme` provides direct editorial control, updating the theme's name or
   manually written narrative synthesis via `set_attribute()`.
 
@@ -439,7 +472,8 @@ Decoupling synthesis from linking ensures batch ingestion is efficient, human
 prose is first-class, and automated synthesis can be re-run on demand whenever
 a new synthesis model or algorithm lands. Synthesis does not read relevancy
 weight. Setting or clearing a weight must not call the synthesizer. The naive
-collage stays newest-linkage-first over active linkages only.
+collage stays newest-linkage-first over active linkages whose citations are
+still active.
 
 **Fully agnostic**: synthesis reads already-captured citations and produces
 text independent of source medium or output citation style.
@@ -594,6 +628,9 @@ order (`app/assets/feature.yml`). The intended composition is:
 - **attach-source-document** — optionally hold the work with the source under
   a document name (may happen at capture or later).
 - **cite-passage** — pull a citation from an already-captured source.
+- **deactivate-citation** — withdraw a citation from default discovery, or
+  activate it again; excludes the evidence from list, search, and theme
+  synthesis without deleting it or retiring its linkages.
 - **link-citation** — connect a citation to one or more themes (pure structural linkage).
 - **retire-linkage** — mark a citation's linkage to a theme as displaced, or
   reinstate it; excludes the evidence from synthesis without deleting it.
@@ -613,10 +650,10 @@ order (`app/assets/feature.yml`). The intended composition is:
 - **upload-backup** — upload a local snapshot to the monday Store Backups
   board (saving first when needed).
 
-Capture, attach, and cite form the "reading loop." Theme
-link/retire/synthesize is the idea loop — the one loop that is expected to
-turn over as the argument matures. Abstract compose/synthesize is the argument
-loop. Outline is arrangement. Paper is the drafting loop.
+Capture, attach, cite, and citation deactivate/activate form the "reading
+loop." Theme link/retire/synthesize is the idea loop — the one loop that is
+expected to turn over as the argument matures. Abstract compose/synthesize is
+the argument loop. Outline is arrangement. Paper is the drafting loop.
 
 ```mermaid
 flowchart LR
@@ -663,13 +700,20 @@ each is load-bearing for a specific later behavior:
   citation follows `project_id:citation_id` to the origin default citation and
   that origin's Source; missing origin fails visibly and must not treat the
   pointer string as a quotation.
+- **Citation lifecycle** (5.3) is what keeps the reading loop from becoming
+  an inventory: deactivating a citation withdraws it from default list,
+  search, and theme evidence, without deleting the row and without retiring
+  the linkages that still name it. Show by id remains the provenance path
+  back to a deactivated passage.
 - **Citation → Theme** (via linkage) is what makes theme synthesis (5.5)
-  possible: a theme's description is a function of *all* its active linkages,
-  not the newest one, so revising a theme requires reading its full active
-  linkage set. That function does not read relevancy weight. The weight lives
-  on the linkage so one citation can be judged separately for each theme.
-  Retirement (5.4) is what lets that set turn over as the argument
-  matures, without breaking the provenance path back to displaced evidence.
+  possible: a theme's description is a function of *all* its active linkages
+  whose citations are still active, not the newest one, so revising a theme
+  requires reading that full set. That function does not read relevancy
+  weight. The weight lives on the linkage so one citation can be judged
+  separately for each theme. Retirement (5.4) is what lets a mapping turn
+  over as the argument matures, without breaking the provenance path back to
+  displaced evidence. Deactivation (5.3) is the parallel act on the evidence
+  unit itself.
   A later base-score filter can read the weight from the linkage row without a
   theme rollup. That filter is not modeled yet.
 - **Abstract → Theme** (via AbstractTheme) is what makes abstract synthesis
@@ -703,6 +747,8 @@ Stated plainly, so that implementation work can be scoped against it:
 **Agnostic — build once, never per axis:**
 - Recording and preserving a citation's excerpt, optional surrounding-context
   note, locator reference, and optional researcher-authored title.
+- Deactivating and activating a citation (state, not deletion; default list
+  and search hide inactive rows; show by id still returns them).
 - Recording and preserving an optional Source overview note about the work as a
   whole.
 - Attaching, naming, and retrieving a source document (one optional body per
@@ -784,6 +830,14 @@ separated from day one:
 - Hard-deleting a linkage instead of retiring it would erase the fact that a
   source was once load-bearing for a theme, breaking provenance for exactly
   the citations whose displacement is most worth knowing about.
+- Hard-deleting a citation instead of deactivating it would erase the passage
+  itself, breaking the same provenance path and making a later restore look
+  like a new capture.
+- Collapsing citation deactivation and linkage retirement into one act would
+  make the record unable to distinguish "this passage is no longer in the
+  live reading set" from "this passage was displaced on this one theme."
+- Auto-retiring a citation's linkages when the citation is deactivated would
+  rewrite mapping history as a side effect of withdrawing the evidence unit.
 - Treating retirement as a correction — collapsing "this evidence was
   displaced" and "this linkage was a mistake" into one act — would make the
   record unable to distinguish an argument that matured from one that was
@@ -820,6 +874,7 @@ be built to avoid.
 (including SourceAuthor names copied from the work), recording an optional
 source-wide overview note, attaching and naming a source document, retrieving
 that named body, recording citations with their locators and optional titles,
+deactivating and activating a citation without deleting it,
 forming and refining linkages between citations and themes
 (including retiring a displaced linkage, reinstating it, and recording an
 optional relevancy weight on that mapping),
@@ -856,7 +911,8 @@ This section names the domain gaps that remain against the vision. Each is a
 candidate for its own RFP.
 
 1. **Domain objects for the four core nouns.** No known gaps.
-2. **The reading-loop events.** No known gaps.
+2. **The reading-loop events.** No known gaps. Citation deactivate/activate
+   is modeled; linkages are not auto-retired when a citation is deactivated.
 3. **Citation style as a declared rulebook.** No known gaps.
 4. **One citation style as proof.** No known gaps.
 5. **Source document attachment and retrieve.** No known gaps.

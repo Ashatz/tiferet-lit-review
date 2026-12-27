@@ -97,9 +97,12 @@ A paper is not a source. Storage that happens to look like a generic
 knowledge-base document is infrastructure, not a domain noun.
 
 ### Citations that are never orphaned, and never misformatted
-Every citation always traces back to the exact source and location it came
-from — a page range for a PDF or book, a slide range for a presentation, or
-the appropriate locator for a later medium — and every source carries the
+A citation may be deactivated — withdrawn from the live reading set — without
+being deleted, the same way a theme linkage may be retired without being
+erased. Every citation, whether currently active or inactive, always traces
+back to the exact source and location it came from — a page range for a PDF
+or book, a slide range for a presentation, or the appropriate locator for a
+later medium — and every source carries the
 bibliographic detail (the names as they appear on that work, year, title,
 publisher, and the rest) needed to reference it correctly. Those names are a
 copy of what the source printed — enough to format a citation — not a roster
